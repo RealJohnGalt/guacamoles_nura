@@ -1,0 +1,87 @@
+From 2f8a7c4d1e6b9a0f3c5d7e9a1b2c4d6e8f0a2b4c Mon Sep 17 00:00:00 2001
+From: Robin Snyders <robin@snyders.xyz>
+Date: Mon, 30 Nov 2026 18:05:00 +0100
+Subject: [PATCH] remoteproc: qcom_q6v5_pas: hold the proxy power domains until
+ stop
+
+qcom_pas_handover() releases the proxy power domain votes as soon as the
+remote processor signals that it is up. Releasing a vote only queues the
+domain for power off; nothing acts on it until genpd_suspend_noirq() runs
+on the first system suspend, by which time the modem has been running for
+minutes. On SM8150 the modem does not survive losing cx and mss in that
+phase: it raises its watchdog on the first suspend of every boot, and
+every later suspend of the same boot is clean because the domains are
+already down.
+
+Hold the proxies until the remote is actually stopped. Nothing depends on
+them after that, so release them in qcom_pas_stop() instead.
+
+The same fix is used by the OnePlus 7T Pro (hotdog) port, where it took
+the first-suspend modem crash from six boots out of six to zero, followed
+by thirty real s2idle cycles across two boots with no modem crash.
+---
+--- a/drivers/remoteproc/qcom_q6v5_pas.c
++++ b/drivers/remoteproc/qcom_q6v5_pas.c
+@@ -75,6 +75,7 @@ struct qcom_pas {
+ 	struct device *proxy_pds[3];
+ 
+ 	int proxy_pd_count;
++	bool proxy_pds_held;
+ 
+ 	const char *dtb_firmware_name;
+ 	int pas_id;
+@@ -165,6 +166,8 @@ static int qcom_pas_pds_enable(struct qcom_pas *pas, struct device **pds,
+ 		}
+ 	}
+ 
++	pas->proxy_pds_held = true;
++
+ 	return 0;
+ 
+ unroll_pd_votes:
+@@ -181,6 +184,11 @@ static void qcom_pas_pds_disable(struct qcom_pas *pas, struct device **pds,
+ {
+ 	int i;
+ 
++	if (!pas->proxy_pds_held)
++		return;
++
++	pas->proxy_pds_held = false;
++
+ 	for (i = 0; i < pd_count; i++) {
+ 		dev_pm_genpd_set_performance_state(pds[i], 0);
+ 		pm_runtime_put(pds[i]);
+@@ -374,7 +382,19 @@ static void qcom_pas_handover(struct qcom_q6v5 *q6v5)
+ 		regulator_disable(pas->cx_supply);
+ 	clk_disable_unprepare(pas->aggre2_clk);
+ 	clk_disable_unprepare(pas->xo);
+-	qcom_pas_pds_disable(pas, pas->proxy_pds, pas->proxy_pd_count);
++
++	/*
++	 * The proxy power domains are deliberately not dropped here.
++	 * Releasing them only queues the domains for power off, and nothing
++	 * forces that off until genpd_suspend_noirq() runs on the first
++	 * system suspend, by which time the remote processor has been
++	 * running for minutes. On a OnePlus 7T Pro the modem does not
++	 * survive losing cx and mss in that phase: it raises its watchdog
++	 * on the first suspend of every boot, six boots out of six, and
++	 * every later suspend of the same boot is clean because the domains
++	 * are already down. Holding them until the remote is stopped keeps
++	 * them up for exactly as long as something depends on them.
++	 */
+ }
+ 
+ static int qcom_pas_stop(struct rproc *rproc)
+@@ -404,7 +423,10 @@ static int qcom_pas_stop(struct rproc *rproc)
+ 	handover = qcom_q6v5_unprepare(&pas->q6v5);
+ 	if (handover)
+ 		qcom_pas_handover(&pas->q6v5);
+ 
++	/* Nothing depends on the proxy domains once the remote is down. */
++	qcom_pas_pds_disable(pas, pas->proxy_pds, pas->proxy_pd_count);
++
+ 	if (pas->smem_host_id)
+ 		ret = qcom_smem_bust_hwspin_lock_by_host(pas->smem_host_id);
+ 
+-- 
+2.43.0

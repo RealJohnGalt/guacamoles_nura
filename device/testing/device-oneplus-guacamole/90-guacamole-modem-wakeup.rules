@@ -1,0 +1,10 @@
+# Enable wakeup from the modem's QRTR/IPCRTR channel so an incoming call,
+# SMS or data packet can wake the phone from s2idle. The net/qrtr wakeup
+# patch makes the channel's rpmsg device wakeup-capable, but leaves it
+# disabled by default; this rule is the userspace opt-in.
+#
+# Re-applied by udev whenever the modem (re)boots and the rpmsg device is
+# created again, so it also covers a modem SSR.
+ACTION=="add", SUBSYSTEM=="rpmsg", \
+    KERNEL=="4080000.remoteproc:glink-edge.IPCRTR.-1.-1", \
+    TEST=="power/wakeup", ATTR{power/wakeup}="enabled"

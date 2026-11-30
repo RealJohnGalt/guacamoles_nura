@@ -3826,7 +3826,7 @@
 			iommus = <0x2b 0x6a0 0x00>;
 			qcom,dll-config = <0x7642c>;
 			qcom,ddr-config = <0x80040868>;
-			power-domains = <0x6f 0x00>;
+			power-domains = <0x6f 0x07>;
 			operating-points-v2 = <0xb1>;
 			status = "disabled";
 
