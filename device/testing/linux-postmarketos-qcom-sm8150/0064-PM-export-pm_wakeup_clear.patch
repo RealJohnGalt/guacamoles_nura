@@ -1,0 +1,30 @@
+From 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b Mon Sep 17 00:00:00 2001
+From: Robin Snyders <robin@snyders.xyz>
+Date: Mon, 30 Nov 2026 16:50:00 +0100
+Subject: [PATCH] PM: export pm_wakeup_clear for GPL modules
+
+The qcom_q6v5_pas modem suspend notifier calls pm_wakeup_clear(0) to drop
+the wakeup IRQ abort raised while the modem performs its PAS stop
+handshake. The driver is a module and pm_wakeup_clear() is not exported,
+so modpost fails with:
+
+  ERROR: modpost: "pm_wakeup_clear" [qcom_q6v5_pas.ko] undefined!
+
+Export it for GPL modules, matching the other pm_wakeup_* helpers.
+---
+ drivers/base/power/wakeup.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+--- a/drivers/base/power/wakeup.c
++++ b/drivers/base/power/wakeup.c
+@@ -924,6 +924,7 @@
+ 	if (!irq_number)
+ 		atomic_set(&pm_abort_suspend, 0);
+ }
++EXPORT_SYMBOL_GPL(pm_wakeup_clear);
+ 
+ void pm_system_irq_wakeup(unsigned int irq_number)
+ {
+-- 
+2.54.0
+

@@ -1,0 +1,76 @@
+From 9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d Mon Sep 17 00:00:00 2001
+From: Robin Snyders <robin@snyders.xyz>
+Date: Mon, 30 Nov 2026 16:25:00 +0100
+Subject: [PATCH] net: ath10k: add system suspend/resume for WCN3990 SNOC
+
+The SNOC platform driver has no dev_pm_ops, so the HIF suspend/resume
+callbacks (which arm and disarm the CE wake IRQ) are never called on
+system suspend. The firmware is left in its normal operating mode while
+the APSS enters s2idle: every received packet wakes the SoC, and the
+firmware has crashed on resume after a longer sleep.
+
+Add SIMPLE_DEV_PM_OPS calling ath10k_hif_suspend()/ath10k_hif_resume().
+The HIF callbacks return -EPERM when the device is not a wakeup source;
+treat that as success so a non-wakeup configuration cannot abort the
+system suspend. With the wake IRQ armed the firmware stays in control of
+the wakeup instead of the APSS being woken by the raw CE interrupt.
+---
+--- a/drivers/net/wireless/ath/ath10k/snoc.c
++++ b/drivers/net/wireless/ath/ath10k/snoc.c
+@@ -10,6 +10,7 @@
+ #include <linux/of.h>
+ #include <linux/of_device.h>
+ #include <linux/platform_device.h>
++#include <linux/pm.h>
+ #include <linux/property.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/remoteproc/qcom_rproc.h>
+@@ -1887,6 +1888,40 @@
+ 	ath10k_snoc_free_resources(ar);
+ }
+ 
++static int ath10k_snoc_suspend(struct device *dev)
++{
++	struct ath10k *ar = dev_get_drvdata(dev);
++	int ret;
++
++	ret = ath10k_hif_suspend(ar);
++	if (ret == -EPERM) {
++		/* Not a wakeup source; nothing to arm. */
++		ret = 0;
++	} else if (ret) {
++		ath10k_warn(ar, "failed to suspend hif: %d\n", ret);
++	}
++
++	return ret;
++}
++
++static int ath10k_snoc_resume(struct device *dev)
++{
++	struct ath10k *ar = dev_get_drvdata(dev);
++	int ret;
++
++	ret = ath10k_hif_resume(ar);
++	if (ret == -EPERM) {
++		ret = 0;
++	} else if (ret) {
++		ath10k_warn(ar, "failed to resume hif: %d\n", ret);
++	}
++
++	return ret;
++}
++
++static SIMPLE_DEV_PM_OPS(ath10k_snoc_pm_ops,
++			 ath10k_snoc_suspend, ath10k_snoc_resume);
++
+ static struct platform_driver ath10k_snoc_driver = {
+ 	.probe = ath10k_snoc_probe,
+ 	.remove = ath10k_snoc_remove,
+@@ -1894,6 +1929,7 @@
+ 	.driver = {
+ 		.name = "ath10k_snoc",
+ 		.of_match_table = ath10k_snoc_dt_match,
++		.pm = &ath10k_snoc_pm_ops,
+ 	},
+ };
+ module_platform_driver(ath10k_snoc_driver);

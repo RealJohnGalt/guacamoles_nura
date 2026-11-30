@@ -3,7 +3,7 @@ maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
 pkgver=6.17.0
-pkgrel=56
+pkgrel=60
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -90,6 +90,9 @@ source="
 	0059-media-lc898217xc-retry-cci-timeouts.patch
 	0060-drm-msm-dpu-enlarge-frame-event-pool.patch
 	0061-input-s6sy761-keep-powered-across-suspend.patch
+	0062-net-ath10k-add-snoc-system-suspend-resume.patch
+	0063-remoteproc-qcom-q6v5-pas-quiesce-modem-on-suspend.patch
+	0064-PM-export-pm_wakeup_clear.patch
 "
 builddir="$srcdir/linux-$_tag"
 
@@ -139,7 +142,7 @@ package() {
 
 sha512sums="
 274270bb0391bca972b1dffae778ff6fc372457b658e9252104d9894c9f24739e25df7021378cf0ac9c650cc417d0cdcdf1baa88bfdcd494920ee183298e1f34  linux-v6.17.0-sm8150.tar.gz
-cbffdb87c8f8aca80577be19e28823b8a4d711ab2a78510f87481a7723a47e721603dd5ea29f7cf3a288b51ae72187b83b6e9c135cb668a72942ef4d38a550df  config-postmarketos-qcom-sm8150.aarch64
+41ca03c7331a3225bb99b80c37682f98a4e41ab0282dae497d0d1e3ef72c03a4f4fdaf717dd0ae7281c13c5c67468c542e7b7034e495fc8aa9d63dd202a29f51  config-postmarketos-qcom-sm8150.aarch64
 15422195814314d8f9ce905408d1256bec753ca1b58babc59391c4cb8b4fbbc9034c622129d52964ccceb39e6f4326f0eae5ca9271496e1a0432416ecd09cc1d  0001-lid-switch-fix.patch
 316decafef4528b3d8fa9ce1f2c1588048ae0a99adf088d61372d84ff95ae7bf58e5cc0d03d73201f1735f3d523468d98113ac575714930229434a46385a5c3d  0002-enable-ufs.patch
 61653196d559a725e372597f7a2d8da4f308bc14c610fce6ecc982fab25757dd37a684480b32c1b05547144c1ec14000f6ddf542c605894edb68e7484d40fbf1  0003-fix-llvm-build.patch
@@ -198,4 +201,7 @@ d5ce8dca85305c3628b1e158b92887c3b803292fe99fd890167d9fc0a821ddd8d6bd9f6a6382093f
 2721f32169c5c00620a6e87144fc21c3cf054c9fb19ffa30e7c2f94d872c6b3829526fbea229053d3fe0bc2757a561f1668cca3c38d91228dabd3f62883043ac  0059-media-lc898217xc-retry-cci-timeouts.patch
 bcdbb1a269fe41a4d447493ebebf937faf9c6eb6ebd887b144ca0a76032f506883bd98f5ea76df606f1dbbcd12dcb96946b1b61dea3f0b346d0850fbf7db2abc  0060-drm-msm-dpu-enlarge-frame-event-pool.patch
 d77313695bc384584c2057f1e9fd762ebe62d42d5e69168af20b5cc9f1dc736161b1302b65c6cd9c1d43738d3d03f92d7b2350822e5c042a492ec937ae0917df  0061-input-s6sy761-keep-powered-across-suspend.patch
+888f264a7821e0b274b2d0aad51780c557f142307549275f61d15a700e9ff31103fb483ebc0a5cd1dfb3b61ac1d0c3cbe92e9ebd0ece225a279c8d83d0f46500  0062-net-ath10k-add-snoc-system-suspend-resume.patch
+a355b3aa71561e44441b99dd2e7c5b389df7cbac474f0ac0815d542d8c66e02a0b7091fa6851678467e10f3985d087b963b43c92488bfa60884fcfc2a2b07cab  0063-remoteproc-qcom-q6v5-pas-quiesce-modem-on-suspend.patch
+eddcc7dea0a3fd1d27fca7f744d4c865ada6576603c44d3e8fedf0490944a4b2d6c6b86b9b974c89bf3e7dd2991b707cdc211436ffe44916ff6151afea7121c8  0064-PM-export-pm_wakeup_clear.patch
 "
