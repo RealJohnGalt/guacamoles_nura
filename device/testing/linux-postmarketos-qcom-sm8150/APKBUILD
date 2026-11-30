@@ -3,7 +3,7 @@ maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
 pkgver=6.17.0
-pkgrel=54
+pkgrel=56
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -87,6 +87,9 @@ source="
 	0054-cmd-db-5g-dictionary.patch
 	0055-rpmh-rsc-tcs-reg.patch
 	0056-pinctrl-probe-prints.patch
+	0059-media-lc898217xc-retry-cci-timeouts.patch
+	0060-drm-msm-dpu-enlarge-frame-event-pool.patch
+	0061-input-s6sy761-keep-powered-across-suspend.patch
 "
 builddir="$srcdir/linux-$_tag"
 
@@ -192,4 +195,7 @@ f39fc6721a26735df542f3ef9565fa6c2c53ede6ba44fa80a117dee8c871066d209c93dd2a818f59
 d71cfe6657e5d53546e783ab18401d77d2b484409509ce581028f02247c854ae92e390a3dd59e29a6bdd1cb845d234361c2a2e37f1938203e4509920812be806  0054-cmd-db-5g-dictionary.patch
 7d672515bcfd8561d836f2852637e0c2542f6da04c65bf127b0a3558ab5d2089ccaf9080e14f852746059ebd3a1d256d9c1aa65658f29182a9e56fbe49961b31  0055-rpmh-rsc-tcs-reg.patch
 d5ce8dca85305c3628b1e158b92887c3b803292fe99fd890167d9fc0a821ddd8d6bd9f6a6382093f1431408e8e01670a0ae6264f3ee50f13ff7cb3530dc5e055  0056-pinctrl-probe-prints.patch
+2721f32169c5c00620a6e87144fc21c3cf054c9fb19ffa30e7c2f94d872c6b3829526fbea229053d3fe0bc2757a561f1668cca3c38d91228dabd3f62883043ac  0059-media-lc898217xc-retry-cci-timeouts.patch
+bcdbb1a269fe41a4d447493ebebf937faf9c6eb6ebd887b144ca0a76032f506883bd98f5ea76df606f1dbbcd12dcb96946b1b61dea3f0b346d0850fbf7db2abc  0060-drm-msm-dpu-enlarge-frame-event-pool.patch
+d77313695bc384584c2057f1e9fd762ebe62d42d5e69168af20b5cc9f1dc736161b1302b65c6cd9c1d43738d3d03f92d7b2350822e5c042a492ec937ae0917df  0061-input-s6sy761-keep-powered-across-suspend.patch
 "

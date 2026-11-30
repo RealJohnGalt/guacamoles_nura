@@ -1,0 +1,4 @@
+# Runtime-suspending the Adreno GPU has reset this platform into Qualcomm
+# crash-dump mode (05c6:900e) a few minutes after Phosh started rendering on it.
+# Keep the GPU powered while its driver is bound.
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="2c00000.gpu", ATTR{power/control}="on"

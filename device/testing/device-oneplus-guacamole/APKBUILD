@@ -4,14 +4,14 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=18
+pkgrel=20
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck !strip !tracedeps"
 depends="
 	firmware-oneplus-guacamole
-	linux-postmarketos-qcom-sm8150=6.17.0-r54
+	linux-postmarketos-qcom-sm8150=6.17.0-r56
 	mkbootimg
 	alsa-ucm-conf
 	bluez-btmgmt
@@ -60,6 +60,9 @@ source="
 	guacamole-wlan-down.service
 	90-guacamole-sensors.rules
 	61-guacamole-accel-mount-matrix.rules
+	82-guacamole-sensors-recover.rules
+	guacamole-sensors-recover.service
+	90-guacamole-gpu-pm.rules
 	guacamole-sensors-registry
 	guacamole-sensors-registry.service
 	iio-sensor-proxy-guacamole.conf
@@ -160,6 +163,16 @@ package() {
 		"$pkgdir/usr/lib/udev/rules.d/90-guacamole-sensors.rules"
 	install -Dm644 "$srcdir/61-guacamole-accel-mount-matrix.rules" \
 		"$pkgdir/usr/lib/udev/rules.d/61-guacamole-accel-mount-matrix.rules"
+	# The SLPI crashes on every resume; re-sync iio-sensor-proxy when the
+	# fastrpc node comes back so auto-rotate survives suspend.
+	install -Dm644 "$srcdir/82-guacamole-sensors-recover.rules" \
+		"$pkgdir/usr/lib/udev/rules.d/82-guacamole-sensors-recover.rules"
+	install -Dm644 "$srcdir/guacamole-sensors-recover.service" \
+		"$pkgdir/usr/lib/systemd/system/guacamole-sensors-recover.service"
+	# Runtime-suspending the Adreno GPU resets this platform into crash-dump
+	# mode; keep it powered while the driver is bound.
+	install -Dm644 "$srcdir/90-guacamole-gpu-pm.rules" \
+		"$pkgdir/usr/lib/udev/rules.d/90-guacamole-gpu-pm.rules"
 	install -Dm644 "$srcdir/iio-sensor-proxy-guacamole.conf" \
 		"$pkgdir/usr/lib/systemd/system/iio-sensor-proxy.service.d/guacamole.conf"
 }
@@ -207,6 +220,9 @@ be1a5cb1c37b8ddda6b8d5cce2dd3596be44fefed67c75493abd4ad15d5041601493a0d9f2823b67
 6804a2ffa2355c865347790627bbe22131a4d086a870539d89539b505616f7b0c4441b5a71be1af7ff6244fb83bfd4f95929951485cc80179a3549f239bd392e  guacamole-wlan-down.service
 722313af8488dd1e0e19ceed62e002ebb6c09315078d5b2b4730e6084c25c1165049b3a85efdb156a756d06b6387c9d31d5fda280b106bccb003bab54bba99f8  90-guacamole-sensors.rules
 d0a84b5aa02540f3187b92f5c96fac8f5af07b0c3532a32e63eb75614a76b7ad62b166bc2551c2fab68405446bff0a03b3e6f7c7ab1e2e99dafc070a628046ff  61-guacamole-accel-mount-matrix.rules
+fbf655f3ff1037dd77b217926b7da7ced3be46c81e89fb64684360ae3a74766a34d088faf03b1830dd6669caf95aa2cdd46c3f98b0b1c51fb428f05f5afc64b9  82-guacamole-sensors-recover.rules
+8711d5ab78cdb551381b94d435619999a3e00a3f87362040ead1b12be68933de3344bbef223af9e45552c3c54f4613761ad1d95deb39c1795a475a2e7e5441ea  guacamole-sensors-recover.service
+31af5eb854f0fe9e9298d4a8d1499e57c587c892ea3a5dc707d9bd985739c2a8976b38d3c8c4aa30e3cd760d009f7186d46015fa0a4bb96281d77c37b97f9814  90-guacamole-gpu-pm.rules
 1e2b796d12b35c224919a2a0c8bdf263b5f3fe7f63ce0e764b9602816171909764407ce3e5af2fac80d53eb30ca41587a8a3f261b7d4851d3b8931fc84809c7d  guacamole-sensors-registry
 81cf37c601c90e6b208bfcb1dac19d11ec553681958fc2a8ef7f75343a784a7f323e7fefd95780c6e14b0ec0076ac2e2d4a7f43c301d5ddbec8451e070d7504c  guacamole-sensors-registry.service
 6aaa3a7da243fe9ab85065f7894e6bde4004a0ed88714ac06d137804e49426820cb78c4d27137cf6c9e885b6511082a572e76096c6624d541ef6a667b4eadea1  iio-sensor-proxy-guacamole.conf

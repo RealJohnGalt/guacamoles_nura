@@ -1,0 +1,33 @@
+From 3f4c5b6a7d8e9f0a1b2c3d4e5f60718293a4b5c6 Mon Sep 17 00:00:00 2001
+From: Robin Snyders <robin@snyders.xyz>
+Date: Mon, 30 Nov 2026 15:55:00 +0100
+Subject: [PATCH] drm/msm/dpu: enlarge the CRTC frame event pool
+
+The DPU only keeps four in-flight frame events. Wlroots queues several
+commits around a session pause/resume; when the pool is empty,
+dpu_crtc_frame_event_cb() drops the completion event. The compositor then
+never sees the page flip complete, the CRTC stays busy, and every later
+commit fails with -EBUSY ("Atomic commit failed: Resource busy").
+
+The overflow is already visible during the boot animation. Enlarge the
+pool to 32 events so a burst of commits cannot lose its completion.
+---
+ drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.h b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.h
+index 1c1e8f2a3b4c..5d6e7f8091a2 100644
+--- a/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.h
++++ b/drivers/gpu/drm/msm/disp/dpu1/dpu_crtc.h
+@@ -17,7 +17,7 @@
+ #define DPU_CRTC_NAME_SIZE	12
+ 
+ /* define the maximum number of in-flight frame events */
+-#define DPU_CRTC_FRAME_EVENT_SIZE	4
++#define DPU_CRTC_FRAME_EVENT_SIZE	32
+ 
+ /**
+  * enum dpu_crtc_client_type - Crtc client type
+-- 
+2.54.0
+

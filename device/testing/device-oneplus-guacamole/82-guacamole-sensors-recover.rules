@@ -1,0 +1,5 @@
+# The SLPI sensor DSP crashes on every resume from s2idle; remoteproc recovers
+# it and re-creates /dev/fastrpc-sdsp. hexagonrpcd re-attaches by itself, but
+# iio-sensor-proxy never re-discovers a sensor whose QRTR node vanished, so the
+# sensor stack has to be re-synced whenever the fastrpc node (re)appears.
+ACTION=="add", SUBSYSTEM=="misc", KERNEL=="fastrpc-sdsp", TAG+="systemd", ENV{SYSTEMD_WANTS}+="guacamole-sensors-recover.service"

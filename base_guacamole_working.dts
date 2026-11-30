@@ -838,12 +838,19 @@
 			phandle = <0x539>;
 		};
 
-		memory@f2901000 {
+		/*
+		 * Guard the rmtfs buffer on both sides: an allocation adjacent to
+		 * the modem's XPU-protected region triggers a violation and resets
+		 * the SoC into crash-dump mode. The driver uses the middle 2 MiB
+		 * and discards the first and last 4 KiB page.
+		 */
+		memory@f2900000 {
 			compatible = "qcom,rmtfs-mem";
-			reg = <0x00 0xf2901000 0x00 0x200000>;
+			reg = <0x00 0xf2900000 0x00 0x202000>;
 			no-map;
 			qcom,client-id = <0x01>;
 			qcom,vmid = <0x0f>;
+			qcom,use-guard-pages;
 		};
 	};
 

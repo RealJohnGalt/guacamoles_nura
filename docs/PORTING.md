@@ -168,6 +168,7 @@ None of it is large; most of it is glue around generic daemons.
 
 - Auto-rotate and automatic brightness need a compositor that consumes `net.hadess.SensorProxy` (Phosh does; Lomiri on Ubuntu Touch uses its own sensor framework and would need an adapter or libssc support).
 - Phosh releases the accelerometer while the screen is off; the proxy must be running and enumerated before the compositor claims sensors at boot (hence the ordering above and the iio-sensor-proxy patch).
+- Phoc/Phosh on the DSI panel must run at scale 2. At scale 3, phoc disconnects phosh on resume from suspend because a 480×254 layer-surface buffer is not divisible by the integer scale (`Buffer size (480x254) is not divisible by scale (3)`); the user is logged out. The scale is a phoc per-user setting, not a kernel property.
 - Battery percentage shown by the UI is the gauge's `capacity` register (voltage-aware); the shutdown trigger is its Critical level.
 
 ## Moving to a newer kernel

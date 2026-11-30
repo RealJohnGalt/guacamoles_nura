@@ -1,0 +1,9 @@
+[Unit]
+Description=Re-discover SLPI sensors after the sensor DSP (re)appears
+
+[Service]
+Type=oneshot
+# hexagonrpcd re-attaches with Restart=always/RestartSec=3 and serves the
+# registry again; give it time, then make iio-sensor-proxy re-read the QRTR
+# nodes. It answers HasAccelerometer=false for about a second after a restart.
+ExecStart=/bin/sh -c "sleep 8; systemctl restart iio-sensor-proxy.service"

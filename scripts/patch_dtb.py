@@ -19,21 +19,23 @@ def patch():
                         "memory@86200000 {\n\t\t\treg = <0x00 0x86200000 0x00 0x5500000>;")
 
     # 5. Add missing hardware security regions (bootloader_log, cdsp_sec, ramoops, param, mtp)
-    target_end_rm = """\t\tmemory@f2901000 {
+    target_end_rm = """\t\tmemory@f2900000 {
 \t\t\tcompatible = "qcom,rmtfs-mem";
-\t\t\treg = <0x00 0xf2901000 0x00 0x200000>;
+\t\t\treg = <0x00 0xf2900000 0x00 0x202000>;
 \t\t\tno-map;
 \t\t\tqcom,client-id = <0x01>;
 \t\t\tqcom,vmid = <0x0f>;
+\t\t\tqcom,use-guard-pages;
 \t\t};
 \t};"""
 
-    missing_regions = """\t\tmemory@f2901000 {
+    missing_regions = """\t\tmemory@f2900000 {
 \t\t\tcompatible = "qcom,rmtfs-mem";
-\t\t\treg = <0x00 0xf2901000 0x00 0x200000>;
+\t\t\treg = <0x00 0xf2900000 0x00 0x202000>;
 \t\t\tno-map;
 \t\t\tqcom,client-id = <0x01>;
 \t\t\tqcom,vmid = <0x0f>;
+\t\t\tqcom,use-guard-pages;
 \t\t};
 
 \t\tbootloader_log_mem@9fff7000 {
