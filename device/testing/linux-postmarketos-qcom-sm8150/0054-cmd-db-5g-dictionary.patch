@@ -1,0 +1,32 @@
+--- a/drivers/soc/qcom/cmd-db.c
++++ b/drivers/soc/qcom/cmd-db.c
+@@ -349,7 +349,28 @@
+ 		return -EINVAL;
+ 	}
+ 
+-	cmd_db_header = memremap(rmem->base, rmem->size, MEMREMAP_WC);
++	if (rmem->size == sizeof(u64)) {
++		void __iomem *dict;
++		u32 db_addr, db_size;
++
++		/*
++		 * 5G (guacamoles) stores a dictionary here: the first u32 is
++		 * the physical address of the real command DB and the second
++		 * is its size.  The dictionary lives in the AOP MSGRAM, which
++		 * is device memory and needs ioremap(), not memremap(WC).
++		 */
++		dict = ioremap(rmem->base, sizeof(u64));
++		if (!dict)
++			return -ENOMEM;
++		db_addr = readl_relaxed(dict);
++		db_size = readl_relaxed(dict + 4);
++		iounmap(dict);
++		if (!db_addr || !db_size)
++			return -EINVAL;
++		cmd_db_header = memremap(db_addr, db_size, MEMREMAP_WC);
++	} else {
++		cmd_db_header = memremap(rmem->base, rmem->size, MEMREMAP_WC);
++	}
+ 	if (!cmd_db_header) {
+ 		ret = -ENOMEM;
+ 		cmd_db_header = NULL;

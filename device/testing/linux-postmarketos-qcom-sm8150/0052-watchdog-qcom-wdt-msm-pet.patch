@@ -1,0 +1,67 @@
+--- a/drivers/watchdog/qcom-wdt.c
++++ b/drivers/watchdog/qcom-wdt.c
+@@ -10,6 +10,7 @@
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
++#include <linux/timer.h>
+ #include <linux/watchdog.h>
+ 
+ enum wdt_reg {
+@@ -49,6 +50,7 @@
+ 	unsigned long		rate;
+ 	void __iomem		*base;
+ 	const u32		*layout;
++	struct timer_list	pet_timer;
+ };
+ 
+ static void __iomem *wdt_addr(struct qcom_wdt *wdt, enum wdt_reg reg)
+@@ -100,6 +102,17 @@
+ 	return 0;
+ }
+ 
++#define QCOM_WDT_MSM_PET_MS 5000
++
++static void qcom_wdt_msm_pet_timer(struct timer_list *t)
++{
++	struct qcom_wdt *wdt = container_of(t, struct qcom_wdt, pet_timer);
++
++	writel(1, wdt_addr(wdt, WDT_RST));
++	mod_timer(&wdt->pet_timer,
++		  jiffies + msecs_to_jiffies(QCOM_WDT_MSM_PET_MS));
++}
++
+ static int qcom_wdt_set_timeout(struct watchdog_device *wdd,
+ 				unsigned int timeout)
+ {
+@@ -285,12 +298,17 @@
+ 	watchdog_init_timeout(&wdt->wdd, 0, dev);
+ 
+ 	/*
+-	 * If WDT is already running, call WDT start which
+-	 * will stop the WDT, set timeouts as bootloader
+-	 * might use different ones and set running bit
+-	 * to inform the WDT subsystem to ping the WDT
++	 * The 5G (guacamoles) bootloader leaves the KPSS watchdog running with
++	 * its own bark/pet times. Its qcom,msm-watchdog start path is not
++	 * compatible with the mainline driver's stop/start sequence, so keep it
++	 * untouched and pet WDT_RST from a timer instead. The 4G guacamole
++	 * apss-wdt keeps the original start-and-core-ping behaviour.
+ 	 */
+-	if (qcom_wdt_is_running(&wdt->wdd)) {
++	if (of_device_is_compatible(np, "qcom,msm-watchdog")) {
++		timer_setup(&wdt->pet_timer, qcom_wdt_msm_pet_timer, 0);
++		mod_timer(&wdt->pet_timer,
++			  jiffies + msecs_to_jiffies(1000));
++	} else if (qcom_wdt_is_running(&wdt->wdd)) {
+ 		qcom_wdt_start(&wdt->wdd);
+ 		set_bit(WDOG_HW_RUNNING, &wdt->wdd.status);
+ 	}
+@@ -332,6 +350,7 @@
+ 	{ .compatible = "qcom,kpss-timer", .data = &match_data_apcs_tmr },
+ 	{ .compatible = "qcom,scss-timer", .data = &match_data_apcs_tmr },
+ 	{ .compatible = "qcom,kpss-wdt", .data = &match_data_kpss },
++	{ .compatible = "qcom,msm-watchdog", .data = &match_data_kpss },
+ 	{ },
+ };
+ MODULE_DEVICE_TABLE(of, qcom_wdt_of_table);

@@ -29,7 +29,9 @@ import time
 
 PSY = "/sys/class/power_supply"
 CHARGER = PSY + "/pm8150b-charger"
-BATTERY = PSY + "/bq27411-0"
+BATTERY = PSY + "/bq27541-0"
+if not os.path.exists(BATTERY):
+    BATTERY = PSY + "/bq27411-0"
 TYPEC_PREFIX = "tcpm-source-psy-"
 STATE_FILE = "/run/guacamole/charger"
 CONF_FILE = "/etc/conf.d/guacamole-chgctrl"

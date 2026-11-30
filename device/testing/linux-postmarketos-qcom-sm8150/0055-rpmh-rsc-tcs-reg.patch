@@ -1,0 +1,23 @@
+--- a/drivers/soc/qcom/rpmh-rsc.c
++++ b/drivers/soc/qcom/rpmh-rsc.c
+@@ -971,10 +971,16 @@
+ 	int i, ret, n, st = 0;
+ 	struct tcs_group *tcs;
+ 
+-	ret = of_property_read_u32(dn, "qcom,tcs-offset", &offset);
+-	if (ret)
+-		return ret;
+-	drv->tcs_base = drv->base + offset;
++	if (of_property_match_string(dn, "reg-names", "tcs") >= 0) {
++		drv->tcs_base = devm_platform_ioremap_resource_byname(pdev, "tcs");
++		if (IS_ERR(drv->tcs_base))
++			return PTR_ERR(drv->tcs_base);
++	} else {
++		ret = of_property_read_u32(dn, "qcom,tcs-offset", &offset);
++		if (ret)
++			return ret;
++		drv->tcs_base = drv->base + offset;
++	}
+ 
+ 	config = readl_relaxed(drv->base + drv->regs[DRV_PRNT_CHLD_CONFIG]);
+ 

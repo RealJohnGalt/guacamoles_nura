@@ -75,7 +75,7 @@ def patch():
 \tqcom,msm-name = "SM8150 V2";
 \tqcom,msm-id = <0x153 0x20000>;
 \tqcom,pmic-name = "PM8150";
-\tqcom,board-id = <0x08 0x00 0x00 0x00>;"""
+\tqcom,board-id = <0x1010008 0x01>;"""
     text = text.replace(root_marker, qcom_props, 1)
 
     out_dts = "/tmp/patched_guacamole.dts"

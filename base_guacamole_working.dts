@@ -741,9 +741,9 @@
 			no-map;
 		};
 
-		memory@85f20000 {
+		memory@c3f000c {
 			compatible = "qcom,cmd-db";
-			reg = <0x00 0x85f20000 0x00 0x20000>;
+			reg = <0x00 0xc3f000c 0x00 0x08>;
 			no-map;
 		};
 
@@ -1352,14 +1352,14 @@
 				status = "okay";
 
 				/*
-				 * Battery fuel gauge. Stock calls it bq27541, but its registers
-				 * follow the bq27421/bq27411 layout (verified on the OnePlus 7T
-				 * Pro). No monitored-battery: never write the factory-programmed
-				 * gauge data memory. The Warp fast-charge MCU at 0x26 on this bus
-				 * is intentionally not described.
+				 * Battery fuel gauge. The 5G unit reports device type 0x0541,
+				 * i.e. a bq27541 (the 7T Pro's gauge is bq27411-compatible).
+				 * No monitored-battery: never write the factory-programmed
+				 * gauge data memory. The Warp fast-charge MCU at 0x26 on this
+				 * bus is intentionally not described.
 				 */
 				fuel-gauge@55 {
-					compatible = "ti,bq27411";
+					compatible = "ti,bq27541";
 					reg = <0x55>;
 					/* Lets the gauge drop "Full" once the charger goes offline (kernel patch 0012) */
 					power-supplies = <&pm8150b_charger>;
@@ -5399,10 +5399,13 @@
 		};
 
 		watchdog@17c10000 {
-			compatible = "qcom,apss-wdt-sm8150", "qcom,kpss-wdt";
+			compatible = "qcom,msm-watchdog";
 			reg = <0x00 0x17c10000 0x00 0x1000>;
 			clocks = <0x2a>;
 			interrupts = <0x00 0x00 0x01>;
+			qcom,bark-time = <0x2af8>;
+			qcom,pet-time = <0x2490>;
+			qcom,ipi-ping;
 		};
 
 		timer@17c20000 {
@@ -5465,10 +5468,9 @@
 		rsc@18200000 {
 			label = "apps_rsc";
 			compatible = "qcom,rpmh-rsc";
-			reg = <0x00 0x18200000 0x00 0x10000 0x00 0x18210000 0x00 0x10000 0x00 0x18220000 0x00 0x10000>;
-			reg-names = "drv-0", "drv-1", "drv-2";
-			interrupts = <0x00 0x03 0x04 0x00 0x04 0x04 0x00 0x05 0x04>;
-			qcom,tcs-offset = <0xd00>;
+			reg = <0x00 0x18220000 0x00 0x100 0x00 0x18220d00 0x00 0x3000>;
+			reg-names = "drv-2", "tcs";
+			interrupts = <0x00 0x05 0x04 0x00 0x05 0x04 0x00 0x05 0x04>;
 			qcom,drv-id = <0x02>;
 			qcom,tcs-config = <0x02 0x02 0x00 0x03 0x01 0x03 0x03 0x01>;
 			power-domains = <0x22>;
@@ -5887,11 +5889,9 @@
 			clocks = <0x29 0x08 0x71>;
 			interrupts = <0x00 0x19e 0x04 0x00 0x19f 0x04 0x00 0x1a0 0x04 0x00 0x1a1 0x04 0x00 0x1a2 0x04 0x00 0x1a3 0x04 0x00 0x1a4 0x04 0x00 0x1a5 0x04 0x00 0x1a6 0x04 0x00 0x1a7 0x04 0x00 0x1a8 0x04 0x00 0x1a9 0x04>;
 			iommus = <0x2b 0x640 0x01>;
-			/* WCN3990 rails, as in the stock qcom,icnss node (no separate ch1 rail on this phone) */
-			vdd-0.8-cx-mx-supply = <&vreg_l1a_0p75>;
-			vdd-1.8-xo-supply = <&vreg_l7a_1p8>;
-			vdd-1.3-rfa-supply = <&vreg_l2c_1p3>;
-			vdd-3.3-ch0-supply = <&vreg_l11c_3p3>;
+			/* No regulator supplies: the mainline 4G board relies on the
+			 * bootloader-enabled rails and dummy regulators here too.
+			 */
 			status = "okay";
 		};
 	};

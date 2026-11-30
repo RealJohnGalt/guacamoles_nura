@@ -2,7 +2,7 @@
 # Maintainer: Dylan Van Assche <dylan@postmarketos.org>
 pkgname=hexagonrpcd
 pkgver=0.4.0
-pkgrel=4
+pkgrel=5
 pkgdesc="Qualcomm HexagonFS daemon (writable file service, from hotdog-linux-bringup)"
 url="https://github.com/linux-msm/hexagonrpc"
 # s390x: fails on 1 test. Hexagonrpcd is specific to Qualcomm ARM SoCs, so let's ignore it for now.

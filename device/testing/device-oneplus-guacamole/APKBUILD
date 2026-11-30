@@ -4,14 +4,14 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=14
+pkgrel=18
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck !strip !tracedeps"
 depends="
 	firmware-oneplus-guacamole
-	linux-postmarketos-qcom-sm8150
+	linux-postmarketos-qcom-sm8150=6.17.0-r54
 	mkbootimg
 	alsa-ucm-conf
 	bluez-btmgmt
@@ -20,6 +20,8 @@ depends="
 	hexagonrpcd-systemd
 	hexagonrpcd-udev
 	iio-sensor-proxy
+	iio-sensor-proxy-systemd
+	iio-sensor-proxy-udev
 	postmarketos-base
 	msm-modem
 	rmtfs
@@ -30,7 +32,7 @@ makedepends="devicepkg-dev"
 # (vendor_b sensor config, dsp_b SLPI libraries, persist registry snapshot).
 # Not downloadable: generate it next to this APKBUILD with
 #   scripts/extract_sensor_files.sh user@172.16.42.1 device/testing/device-oneplus-guacamole
-_sensors="guacamole-sensors-20261014"
+_sensors="guacamole-sensors-20261125"
 subpackages="$pkgname-openrc"
 source="
 	deviceinfo
@@ -184,7 +186,7 @@ sha512sums="
 f97ee1223a887911aeb144bf0ab0c4a102d6d6c9a2a5ba7d4571c7b040196fb6acec848a460cda26b006806dc4e42f1da0c07d1fc47ed8b5be6e926fcb725ba6  device-oneplus-guacamole-openrc.post-install
 769e72e3f074f7515dfa3dd05fae88643fabfb2e6ed6c5f0b28fa5089e830bcbffeceb5a1d0c5ab41f809764261a20bc35074de59774606fc53c51e1a09a05fc  guacamole-mpss.initd
 9da8768a3c86029b90bd54b433b688d5c91410116cc00b6d9650ab15697e5ec0ff9e44b81d83b70cfac34187c2fac525ddea427a12d48ea0df8498597bc5d494  guacamole-chgctrl.initd
-28d025ced2d1f9d80f10ab48e5a200ad853992c8ec82033ed475c29d9615dc43e848c4c6586184d7d13846a0e6dcdbdaf5d7c6b9de0a251d5cdcec8f15dae33f  guacamole-chgctrl.daemon
+7d7f029aeed41f80483df71db86dca5bec86e4e83c5aa1cb23de3e78540c151e97caf2a6a482ac62df4351762bbef806a9dd373d035c9b2c0eb39572ced10095  guacamole-chgctrl.daemon
 67167a447037b041d05e12191ce3e881c6c5e76e5a5a71f5914daccf048aa732bac8b33f48f861ec6460545e36835af0e9e85e2545a2f37e16cae4c51aed17b7  guacamole-chgctrl.confd
 450c485ba61fbe40ba3117ea3843af781928c59ab7a1b6298966c98c059633521d4ed796ce5854d1225713fd042e1db6b3a7ec9200758005b632ec34e71950b3  guacamole-chgctrl.service
 8fc78d009a3bf324a0830fc6e5f18728e146ef175abad4194b72614a1d3b176fefa74827c0de97de8346906db6af37a7437f0d56a8ab63ed37389ce82006c70e  80-guacamole.preset
@@ -208,5 +210,5 @@ d0a84b5aa02540f3187b92f5c96fac8f5af07b0c3532a32e63eb75614a76b7ad62b166bc2551c2fa
 1e2b796d12b35c224919a2a0c8bdf263b5f3fe7f63ce0e764b9602816171909764407ce3e5af2fac80d53eb30ca41587a8a3f261b7d4851d3b8931fc84809c7d  guacamole-sensors-registry
 81cf37c601c90e6b208bfcb1dac19d11ec553681958fc2a8ef7f75343a784a7f323e7fefd95780c6e14b0ec0076ac2e2d4a7f43c301d5ddbec8451e070d7504c  guacamole-sensors-registry.service
 6aaa3a7da243fe9ab85065f7894e6bde4004a0ed88714ac06d137804e49426820cb78c4d27137cf6c9e885b6511082a572e76096c6624d541ef6a667b4eadea1  iio-sensor-proxy-guacamole.conf
-a344ed0d7a24a67a8ed222f7cf4991ca29ec195f8e0b69c48e91f75281e1543043b18e462ca2a396c8428bde014f605e284e5358020ca782813364e2fc232193  guacamole-sensors-20261014.tar.gz
+ba39e3ba11433ffc5d0673ab46febff968b7841b7b3d7dd1002f44bc3cd00ba7615b3d13f1dcb92e4d603ef39e8152ba25ad7e53fd63efa4df3d5c61ed6f5fd8  guacamole-sensors-20261125.tar.gz
 "

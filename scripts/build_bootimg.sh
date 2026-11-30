@@ -2,7 +2,7 @@
 set -e
 
 WORKSPACE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CHROOT_ROOTFS="/home/emily/.local/var/pmbootstrap/chroot_rootfs_oneplus-guacamole"
+CHROOT_ROOTFS="${HOME}/.local/var/pmbootstrap/chroot_rootfs_oneplus-guacamole"
 OUTPUT_DIR="${WORKSPACE_DIR}/build"
 BOOTIMG="${OUTPUT_DIR}/boot.img"
 
@@ -69,7 +69,7 @@ mkbootimg \
     --pagesize 4096 \
     --os_version 10.0.0 \
     --os_patch_level 2021-01 \
-    --cmdline "console=tty0 console=ttyMSM0,115200n8 earlycon ramoops.mem_address=0xa9800000 ramoops.mem_size=0x400000 ramoops.record_size=0x40000 ramoops.console_size=0x40000 ramoops.pmsg_size=0x200000 pmOS_loglevel=8 PMOS_NO_OUTPUT_REDIRECT scsi_mod.scan=sync" \
+    --cmdline "console=tty0 console=ttyMSM0,115200n8 earlycon ramoops.mem_address=0xa9800000 ramoops.mem_size=0x400000 ramoops.record_size=0x40000 ramoops.console_size=0x40000 ramoops.pmsg_size=0x200000 PMOS_NO_OUTPUT_REDIRECT scsi_mod.scan=sync androidboot.project_name=18825 clk_ignore_unused pd_ignore_unused regulator_ignore_unused qcom_scm.download_mode=full loglevel=4 console=ttyGS0,115200" \
     -o "${BOOTIMG}"
 
 # 5. Append AVB footer for Qualcomm ABL / libavb authentication
