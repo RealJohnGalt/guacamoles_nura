@@ -3,7 +3,7 @@ maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
 pkgver=6.17.0
-pkgrel=66
+pkgrel=67
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -95,7 +95,6 @@ source="
 	0064-net-qrtr-wake-the-system-for-userspace-packets.patch
 	0065-wifi-ath10k-declare-snoc-wakeup-and-reclaim-msa.patch
 	0066-remoteproc-qcom-q6v5-pas-keep-slpi-wakeup-from-aborting-suspend.patch
-	0068-wifi-ath10k-backport-6.18-group-key-and-skb-fixes.patch
 "
 builddir="$srcdir/linux-$_tag"
 
@@ -209,5 +208,4 @@ ec59769b6e06e2339e6d80ec77cef3c85d7e6c39bf5004944573ae0f4e43f1250786acec3cffa91e
 6cf34b97370afbf805901e13181b8c221d539159cd9b218709d569d0caca6366b8050f174e901bf1121b7b0f816f2cbd725e34537c629bae3edcdfd366e638a4  0064-net-qrtr-wake-the-system-for-userspace-packets.patch
 df773155cdcdfc6972f06975c057ab3fda792ca6afbc7dc3703324d81d6bbb082b4c5c6002d8fc0872f517e68b52c4656439932a5737669e3c3c4373b46a8d3f  0065-wifi-ath10k-declare-snoc-wakeup-and-reclaim-msa.patch
 f9bb0fa27bd0cfefcd4a13115f5910222990091c90b14df2294e612ea4638e83ce8a2d7f8475d1a97374f2aae75c6055e798453b5260c510817c5ac8a5b47c28  0066-remoteproc-qcom-q6v5-pas-keep-slpi-wakeup-from-aborting-suspend.patch
-8deda28012f5bfeb6e9875d709916c9ebd7c2618f7f66ac98553b93908914593a1ec74c3dd7eba5bae058a7fee1d9fe3c9d346f8cff60f655de64dfdccb1b258  0068-wifi-ath10k-backport-6.18-group-key-and-skb-fixes.patch
 "
