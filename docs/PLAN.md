@@ -304,9 +304,10 @@ Battery percentage, charging and the plugged-in/unplugged state work. The charge
   - The suspend counters confirm it: `success` increments, `fail` stays 0, and the 60 s RTC cycle keeps the same session and scale-2 display.
 
 ### GPU
-- [x] **675 MHz Adreno OPP and scaling** — verified 2026-11-30, kernel `6.17.0-r65`
-  - The Adreno 640 OPP table already carried a 675 MHz entry, but it was gated to `opp-supported-hw = <0x02>` (GPU speed bin 2). This unit's speed bin is 1, so the driver exposed only 257/345/427/499/585 MHz. The entry now accepts both bins (`<0x03>`); `available_frequencies` reads `257000000 345000000 427000000 499200000 585000000 675000000`.
-  - `glmark2-es2-drm --off-screen` (freedreno FD640, Mesa 26.3.1) ran at 675 MHz with no GPU faults, and `simple_ondemand` selected 675 under load (the `trans_stat` 675 row grows), returning to 257 MHz at idle. The 675 entry is the higher-bin OPP and therefore a mild overclock on bin 1; watch for instability. `glmark2` is installed for testing.
+- [x] **765 MHz Adreno OPP and 20 ms devfreq polling** — verified 2026-12-01, kernel `6.17.0-r66`, device r32
+  - The Adreno 640 OPP table already carried a 675 MHz entry, but it was gated to `opp-supported-hw = <0x02>` (GPU speed bin 2). This unit's speed bin is 1, so the driver exposed only 257/345/427/499/585 MHz. The entry now accepts both bins (`<0x03>`); `available_frequencies` reads `257000000 345000000 427000000 499200000 585000000 675000000 765000000`.
+  - Added `opp-765000000` at RPMH `NOM_L1` (320), the same voltage as the 675 entry; this is the top step used by Xiaomi's SM8150 `gpu-v2` table (their 810 MHz step is a more aggressive custom OPP). `max_freq` is 765000000. `glmark2-es2-drm --off-screen` completed all eight scenes at 3 s each at 1440x3120 (build 469, texture 316, shading 412, bump 419, effect2d 389, jellyfish 204, terrain 53, ideas 167 FPS; score 302) with the GPU thermal at 43 °C and no GPU faults; `trans_stat` shows the GPU reaching 765 MHz and the 765 row growing. The 765 entry is a further overclock on bin 1 (675 was already bin 2); 675 remains as the fallback.
+  - `90-guacamole-gpu-pm.rules` now sets `/sys/class/devfreq/2c00000.gpu/polling_interval=20` (default 50), verified at boot; `simple_ondemand` returns to 257 MHz at idle. The boot-time `disp_cc_mdss_pclk0_clk_src` warning and `arm-smmu 15000000` context faults are the existing display/DSI issue and are not GPU faults. `glmark2` is installed for testing.
   - `simple_ondemand` exposes only `polling_interval` (50 ms) on this kernel, not the up/down thresholds; the governor already reaches the top OPP, so no extra tuning service is shipped.
 
 ### Camera
