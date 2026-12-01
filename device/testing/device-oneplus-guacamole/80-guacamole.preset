@@ -1,2 +1,5 @@
 enable guacamole-chgctrl.service
 enable guacamole-wlan-down.service
+enable guacamole-zram-tune.service
+enable guacamole-fs-tune.service
+enable guacamole-fstrim.timer

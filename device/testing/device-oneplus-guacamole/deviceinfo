@@ -33,3 +33,8 @@ deviceinfo_dtb="qcom/sm8150-oneplus-guacamole"
 
 # Required for devices using UFS as storage (instead of e.g. eMMC)
 deviceinfo_rootfs_image_sector_size="4096"
+
+# zram: 100% of RAM, lz4; guacamole-zram-tune caps compressed memory and
+# lowers swappiness after postmarketos-zram-swap has created the device.
+deviceinfo_zram_swap_pct="100"
+deviceinfo_zram_swap_algo="lz4"

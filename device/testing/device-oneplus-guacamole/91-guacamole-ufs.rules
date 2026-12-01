@@ -1,0 +1,3 @@
+# Keep the UFS LUNs on the latency-oriented scheduler and a modest readahead.
+# The rootfs is a loop device on LUN 0; the other LUNs are UFS 3.0 data LUNs.
+ACTION=="add|change", KERNEL=="sd[a-f]", ATTR{queue/scheduler}="mq-deadline", ATTR{queue/read_ahead_kb}="512", ATTR{queue/nr_requests}="128", ATTR{queue/rotational}="0", ATTR{queue/rq_affinity}="2", ATTR{queue/nomerges}="2"

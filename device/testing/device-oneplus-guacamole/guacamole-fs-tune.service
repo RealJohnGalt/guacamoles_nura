@@ -1,0 +1,11 @@
+[Unit]
+Description=Remount root/boot noatime and enable fstrim
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'mount -o remount,noatime /; mount -o remount,noatime /boot 2>/dev/null || true; for d in /sys/block/sd[a-f]; do [ -e "$d/queue/read_ahead_kb" ] && echo 512 > "$d/queue/read_ahead_kb"; done; systemctl start guacamole-fstrim.timer'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

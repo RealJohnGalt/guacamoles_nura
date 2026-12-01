@@ -1,0 +1,12 @@
+[Unit]
+Description=Tune zram and VM reclaim for OnePlus 7 Pro
+After=postmarketos-zram-swap.service
+Requires=postmarketos-zram-swap.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'sysctl -w vm.swappiness=100; sysctl -w vm.page-cluster=0; sysctl -w vm.watermark_boost_factor=0; sysctl -w vm.watermark_scale_factor=125; sysctl -w vm.compaction_proactiveness=0; if [ -e /sys/block/zram0/mem_limit ]; then echo 2147483648 > /sys/block/zram0/mem_limit; fi'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

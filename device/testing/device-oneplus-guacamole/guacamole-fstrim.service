@@ -1,0 +1,7 @@
+[Unit]
+Description=Trim UFS filesystems
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/fstrim -av

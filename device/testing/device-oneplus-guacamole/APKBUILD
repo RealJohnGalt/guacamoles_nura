@@ -4,18 +4,19 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=33
+pkgrel=36
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck !strip !tracedeps"
 depends="
 	firmware-oneplus-guacamole
-	linux-postmarketos-qcom-sm8150=6.17.0-r67
+	linux-postmarketos-qcom-sm8150=6.17.0-r68
 	mkbootimg
 	alsa-ucm-conf
 	bluez-btmgmt
 	e2fsprogs-extra
+	fstrim
 	hexagonrpcd
 	hexagonrpcd-systemd
 	hexagonrpcd-udev
@@ -65,6 +66,13 @@ source="
 	82-guacamole-sensors-recover.rules
 	guacamole-sensors-recover.service
 	90-guacamole-gpu-pm.rules
+	guacamole-zram-tune.service
+	guacamole-fs-tune.service
+	guacamole-fstrim.service
+	guacamole-fstrim.timer
+	91-guacamole-ufs.rules
+	50-oomd.conf
+	50-oomd-slice.conf
 	guacamole-sensors-registry
 	guacamole-sensors-registry.service
 	iio-sensor-proxy-guacamole.conf
@@ -183,6 +191,26 @@ package() {
 	# mode; keep it powered while the driver is bound.
 	install -Dm644 "$srcdir/90-guacamole-gpu-pm.rules" \
 		"$pkgdir/usr/lib/udev/rules.d/90-guacamole-gpu-pm.rules"
+
+	# zram/lz4 and VM reclaim tuning, plus oomd thresholds that only fire
+	# under real pressure (the GPU shrinker deadlock is fixed by 0050/0051).
+	install -Dm644 "$srcdir/guacamole-zram-tune.service" \
+		"$pkgdir/usr/lib/systemd/system/guacamole-zram-tune.service"
+	install -Dm644 "$srcdir/guacamole-fs-tune.service" \
+		"$pkgdir/usr/lib/systemd/system/guacamole-fs-tune.service"
+	install -Dm644 "$srcdir/guacamole-fstrim.service" \
+		"$pkgdir/usr/lib/systemd/system/guacamole-fstrim.service"
+	install -Dm644 "$srcdir/guacamole-fstrim.timer" \
+		"$pkgdir/usr/lib/systemd/system/guacamole-fstrim.timer"
+	install -Dm644 "$srcdir/91-guacamole-ufs.rules" \
+		"$pkgdir/usr/lib/udev/rules.d/91-guacamole-ufs.rules"
+	install -Dm644 "$srcdir/50-oomd.conf" \
+		"$pkgdir/etc/systemd/oomd.conf.d/50-guacamole.conf"
+	install -Dm644 "$srcdir/50-oomd-slice.conf" \
+		"$pkgdir/etc/systemd/system/user.slice.d/50-oomd.conf"
+	install -Dm644 "$srcdir/50-oomd-slice.conf" \
+		"$pkgdir/etc/systemd/system/system.slice.d/50-oomd.conf"
+
 	install -Dm644 "$srcdir/iio-sensor-proxy-guacamole.conf" \
 		"$pkgdir/usr/lib/systemd/system/iio-sensor-proxy.service.d/guacamole.conf"
 }
