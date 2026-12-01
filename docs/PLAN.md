@@ -79,6 +79,13 @@ flowchart TD
 
 ---
 
+### Kernel 7.3 Port
+- [x] Recovery baseline (2026-12-01): the first 43,712,512 bytes of `boot_b` are byte-identical to `build/boot-r68-675.img` (`fa779a30…`); the full 96 MiB partition read-back, the r68 APK and a manifest are in `build/recovery/`. The r68 sources stay on `main`.
+- [x] Source choice: the sm8150-mainline fork has no 7.3 tag or branch (`sm8150/6.17` is the newest, `master` is 5.17), so the base is upstream `v7.3.7`. The fork work that guacamole needs is already upstream in 7.3: `qcom_smbx`, `stmfts`, the standalone ICE node, the UFS `limit-hs-gear` DT property and the DSI 2-slices-per-packet code.
+- [x] Phase 1 patches rebased onto `v7.3.7`: the `panel-samsung-oneplus-dsc` display driver (using `MIPI_DSI_MODE_DSC_ALL_SLICES_IN_PKT` instead of the removed `dsc_slice_per_pkt` field), s6sy761 reset and suspend, the GENI I2C FIFO threshold, ath10k quiet-mode/suspend/wake/MSA, FastRPC sensors pool, qcom watchdog arm, RPMH RSC TCS, DPU frame-event pool, q6v5 proxy power domains, QRTR userspace wake and SLPI wakeup. The UFS G3 cap is now the DT `limit-hs-gear = <3>` property; patch `0010` is not needed.
+- [ ] Phase 1 compile and `fastboot boot` on 7.3.7, with `boot_b` kept at r68/675.
+- [ ] Phase 2: charger/typec/PD (7.3 rewrote `qcom_smbx`; compare the local `0011`/`0018`/`0020`/`0022` fixes), cameras (7.3 has IMX471, S5K3M5 and AK7375, but not IMX586/IMX481/LC898217XC or the SM8150 camss series), audio (7.3 dropped `sound/soc/qcom/sm8150.c`, so the QUATERNARY MI2S/TFA9874 work must move to `sm8250.c` or the machine driver must be reintroduced), and the debug patches.
+
 ### UFS Storage, Rootfs & USB Gadget Networking
 - [x] UFS 3.0 detection verified via `ufshcd-qcom` (`/dev/sda` through `/dev/sdf`).
 - [x] Rootfs deployed on `/dev/sda13` (`system_a`, inactive slot `_a`), preserving stock Android on slot `_b`. It was later reinstalled on `userdata` (LUN 0, partition 19) to use the full storage.
