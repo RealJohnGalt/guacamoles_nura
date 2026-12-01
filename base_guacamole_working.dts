@@ -2176,7 +2176,7 @@
 				opp-675000000 {
 					opp-hz = <0x00 0x283baec0>;
 					opp-level = <0x140>;
-					opp-supported-hw = <0x02>;
+					opp-supported-hw = <0x03>;
 				};
 
 				opp-585000000 {
