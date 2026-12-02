@@ -2172,6 +2172,12 @@
 				compatible = "operating-points-v2";
 				phandle = <0x74>;
 
+				opp-675000000 {
+					opp-hz = <0x00 0x283baec0>;
+					opp-level = <0x140>;
+					opp-supported-hw = <0x03>;
+				};
+
 				opp-585000000 {
 					opp-hz = <0x00 0x22de6440>;
 					opp-level = <0x100>;
