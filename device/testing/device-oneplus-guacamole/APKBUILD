@@ -72,6 +72,7 @@ source="
 	guacamole-fstrim.timer
 	guacamole-modem-ready.service
 	guacamole-modem-ready.timer
+	guacamole-camera.conf
 	91-guacamole-ufs.rules
 	50-oomd.conf
 	50-oomd-slice.conf
@@ -144,6 +145,10 @@ package() {
 		"$pkgdir/usr/lib/systemd/system/guacamole-chgctrl.service"
 	install -Dm644 "$srcdir/80-guacamole.preset" \
 		"$pkgdir/usr/lib/systemd/system-preset/80-guacamole.preset"
+
+	# Load the sensors before CAMSS so its async notifier links them.
+	install -Dm644 "$srcdir/guacamole-camera.conf" \
+		"$pkgdir/etc/modprobe.d/guacamole-camera.conf"
 
 	# ModemManager starts before the modem remoteproc is up on a cold boot,
 	# so it never sees the QMI port.  Restart it once the modem is running.
