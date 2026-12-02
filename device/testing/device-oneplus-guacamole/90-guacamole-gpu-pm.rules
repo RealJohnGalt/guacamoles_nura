@@ -6,3 +6,7 @@ ACTION=="add", SUBSYSTEM=="platform", KERNEL=="2c00000.gpu", ATTR{power/control}
 # Sample the Adreno devfreq governor every 20 ms instead of the 50 ms default,
 # so the GPU ramps sooner under short UI/render bursts.
 ACTION=="add", SUBSYSTEM=="devfreq", KERNEL=="2c00000.gpu", ATTR{polling_interval}="20"
+
+# The 675 MHz OPP hangs the GPU under Firefox on 7.3 (the recovery loop then
+# leaves the panel black).  Cap at the last 6.17-proven OPP for now.
+ACTION=="add", SUBSYSTEM=="devfreq", KERNEL=="2c00000.gpu", ATTR{max_freq}="585000000"
