@@ -1,0 +1,7 @@
+[Unit]
+Description=Restart ModemManager once the modem is up
+After=ModemManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl try-restart ModemManager.service

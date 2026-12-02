@@ -1,0 +1,9 @@
+[Unit]
+Description=Restart ModemManager after the modem boots
+
+[Timer]
+OnBootSec=18s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

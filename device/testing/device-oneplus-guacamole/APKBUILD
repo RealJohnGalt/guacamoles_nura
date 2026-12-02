@@ -70,6 +70,8 @@ source="
 	guacamole-fs-tune.service
 	guacamole-fstrim.service
 	guacamole-fstrim.timer
+	guacamole-modem-ready.service
+	guacamole-modem-ready.timer
 	91-guacamole-ufs.rules
 	50-oomd.conf
 	50-oomd-slice.conf
@@ -142,6 +144,13 @@ package() {
 		"$pkgdir/usr/lib/systemd/system/guacamole-chgctrl.service"
 	install -Dm644 "$srcdir/80-guacamole.preset" \
 		"$pkgdir/usr/lib/systemd/system-preset/80-guacamole.preset"
+
+	# ModemManager starts before the modem remoteproc is up on a cold boot,
+	# so it never sees the QMI port.  Restart it once the modem is running.
+	install -Dm644 "$srcdir/guacamole-modem-ready.service" \
+		"$pkgdir/usr/lib/systemd/system/guacamole-modem-ready.service"
+	install -Dm644 "$srcdir/guacamole-modem-ready.timer" \
+		"$pkgdir/usr/lib/systemd/system/guacamole-modem-ready.timer"
 
 	# Bring wlan0 down before rmtfs stops the modem at shutdown, so the reset
 	# stays a warm one and "reboot bootloader"/"reboot recovery" keep working.
