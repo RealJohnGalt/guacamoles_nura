@@ -8,14 +8,14 @@
         {
           "event-name" : "button-pressed",
           "type"       : "VibraPattern",
-          "magnitudes" : [ 0.4 ],
-          "durations"  : [ 20 ]
+          "magnitudes" : [ 0.65 ],
+          "durations"  : [ 15 ]
         },
         {
           "event-name" : "key-pressed",
           "type"       : "VibraPattern",
-          "magnitudes" : [ 0.4 ],
-          "durations"  : [ 30 ]
+          "magnitudes" : [ 0.7 ],
+          "durations"  : [ 20 ]
         }
       ]
     },
