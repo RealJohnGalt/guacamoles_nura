@@ -1,5 +1,5 @@
 {
-  "name" : "$device",
+  "name" : "oneplus,guacamole",
   "parent-name": "default",
   "profiles" : [
     {
@@ -8,14 +8,31 @@
         {
           "event-name" : "button-pressed",
           "type"       : "VibraPattern",
-          "magnitudes" : [ 0.4 ],
-          "durations"  : [ 25 ]
+          "magnitudes" : [ 1.0 ],
+          "durations"  : [ 100 ]
         },
         {
           "event-name" : "key-pressed",
           "type"       : "VibraPattern",
-          "magnitudes" : [ 0.4 ],
-          "durations"  : [ 25 ]
+          "magnitudes" : [ 1.0 ],
+          "durations"  : [ 100 ]
+        }
+      ]
+    },
+    {
+      "name" : "quiet",
+      "feedbacks" : [
+        {
+          "event-name" : "button-pressed",
+          "type"       : "VibraPattern",
+          "magnitudes" : [ 1.0 ],
+          "durations"  : [ 100 ]
+        },
+        {
+          "event-name" : "key-pressed",
+          "type"       : "VibraPattern",
+          "magnitudes" : [ 1.0 ],
+          "durations"  : [ 100 ]
         }
       ]
     }

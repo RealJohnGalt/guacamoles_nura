@@ -1305,7 +1305,9 @@
 				aw8697@5a {
 					compatible = "awinic,aw8697";
 					reg = <0x5a>;
-					reset-gpios = <0x4e 0x74 0x00>;
+					interrupt-parent = <0x4e>;
+					interrupts = <0x18 0x02>;
+					reset-gpios = <0x4e 0x74 0x01>;
 					pinctrl-names = "default";
 					pinctrl-0 = <0x570 0x571>;
 					status = "okay";
@@ -2304,7 +2306,8 @@
 				pins = "gpio24";
 				function = "gpio";
 				drive-strength = <0x02>;
-				bias-disable;
+				bias-pull-up;
+				input-enable;
 				phandle = <0x571>;
 			};
 

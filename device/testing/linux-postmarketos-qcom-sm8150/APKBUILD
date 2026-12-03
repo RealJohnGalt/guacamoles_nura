@@ -3,7 +3,7 @@ maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
 pkgver=7.3.7
-pkgrel=2
+pkgrel=3
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -111,5 +111,5 @@ e778a4faed02720742f81a8e3dfe836113c36dfcba91cc28c178d809d8bce3fc54136deff4763410
 850e156ca57b087a32213a970fcc2c8acd5c38aca35a82afaed8f20f8dbff337a76a10d17db0f29cb8222bf0e6b849c128661bf021ed639b533c79bd9573c6cc  0013-media-complete-the-SM8150-camera-graph.patch
 b78c5e84f1b9d9faff4ff2df80ecf7ee776ce7811961b7b6311dfe336ec61a0639b0c012239afa6521f02ea1c9a850db719a1ee5b79c8782f63f6bba380888c9  0014-media-make-the-camera-probes-and-graph-robust.patch
 53bb64fc298a86e4f172e27138ee0e088ee337b8eecc8a565261179d5de48ab2a5902aedef1b3bf53227006fed3f8d04b1fd5f5f0ed7475988570b205afea4fa  0015-drm-msm-a6xx-restore-GBIF-QSB-side-writes-for-a640-a.patch
-25ba62aaf005926d262e2c17b8a180bc7f8ba71f9988ed4a64620f811505fbfd2497c17b0e4b384981a8c19c905570652da598c387b40f233655ec3f85912e87  0016-Input-add-the-Awinic-AW8697-LRA-haptic-driver.patch
+9918b7b68921348290788c79e5ceb1f8bbd0670d187a94381b31dc65f921276008e5bb87275cf051a3db15536ce0a2d205fb7681c84f1c5402c33d94a4da50bc  0016-Input-add-the-Awinic-AW8697-LRA-haptic-driver.patch
 "

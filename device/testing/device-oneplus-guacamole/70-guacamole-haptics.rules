@@ -1,4 +1,5 @@
 # The AW8697 input device only advertises EV_FF, so systemd's generic
 # uaccess rule does not match it.  Tag it explicitly so logind grants the
-# active seat user (greetd) access for feedbackd.
-ACTION=="add|change", SUBSYSTEM=="input", ATTRS{name}=="aw8697-haptics", TAG+="uaccess"
+# active seat user (greetd) access, and classify it as a vibrator so
+# feedbackd opens it (its stock rules match other Awinic model names).
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT}=="1", ATTRS{name}=="Awinic AW8697 haptics", TAG+="uaccess", ENV{FEEDBACKD_TYPE}="vibra"
