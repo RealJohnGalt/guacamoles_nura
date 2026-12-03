@@ -1,0 +1,4 @@
+# The AW8697 input device only advertises EV_FF, so systemd's generic
+# uaccess rule does not match it.  Tag it explicitly so logind grants the
+# active seat user (greetd) access for feedbackd.
+ACTION=="add|change", SUBSYSTEM=="input", ATTRS{name}=="aw8697-haptics", TAG+="uaccess"

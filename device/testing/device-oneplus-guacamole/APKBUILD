@@ -4,14 +4,14 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=38
+pkgrel=42
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck !strip !tracedeps"
 depends="
 	firmware-oneplus-guacamole
-	linux-postmarketos-qcom-sm8150=7.3.7-r1
+	linux-postmarketos-qcom-sm8150=7.3.7-r2
 	mkbootimg
 	alsa-ucm-conf
 	bluez-btmgmt
@@ -82,6 +82,9 @@ source="
 	iio-sensor-proxy-guacamole.conf
 	$_sensors.tar.gz
 	sm8150-oneplus-guacamole.dtb
+	70-guacamole-haptics.rules
+	feedbackd-oneplus-guacamole.json
+	99-guacamole-haptics.gschema.override
 "
 
 build() {
@@ -239,6 +242,15 @@ package() {
 	# scripts/patch_dtb.py) with the device package.
 	install -Dm644 "$srcdir/sm8150-oneplus-guacamole.dtb" \
 		"$pkgdir/boot/dtbs/qcom/sm8150-oneplus-guacamole.dtb"
+
+	# Haptics: grant the session user access to the AW8697 FF device and
+	# ship a feedbackd theme with key haptics in the full profile.
+	install -Dm644 "$srcdir/70-guacamole-haptics.rules" \
+		"$pkgdir/usr/lib/udev/rules.d/70-guacamole-haptics.rules"
+	install -Dm644 "$srcdir/feedbackd-oneplus-guacamole.json" \
+		"$pkgdir/usr/share/feedbackd/themes/oneplus,guacamole.json"
+	install -Dm644 "$srcdir/99-guacamole-haptics.gschema.override" \
+		"$pkgdir/usr/share/glib-2.0/schemas/99-guacamole-haptics.gschema.override"
 }
 
 openrc() {
@@ -304,5 +316,8 @@ fd1852a8703fda889cf1c5d9acdf1d4fc341b0b18b8526521c47dae5c0939db10a384902f7972bc5
 81cf37c601c90e6b208bfcb1dac19d11ec553681958fc2a8ef7f75343a784a7f323e7fefd95780c6e14b0ec0076ac2e2d4a7f43c301d5ddbec8451e070d7504c  guacamole-sensors-registry.service
 6aaa3a7da243fe9ab85065f7894e6bde4004a0ed88714ac06d137804e49426820cb78c4d27137cf6c9e885b6511082a572e76096c6624d541ef6a667b4eadea1  iio-sensor-proxy-guacamole.conf
 ba39e3ba11433ffc5d0673ab46febff968b7841b7b3d7dd1002f44bc3cd00ba7615b3d13f1dcb92e4d603ef39e8152ba25ad7e53fd63efa4df3d5c61ed6f5fd8  guacamole-sensors-20261125.tar.gz
-7578e4c64879a7c51b5c46d318100122d512c951d3bae156b4b42af9caa4f0cb1177c741748964d667f9baec4aa67fe0be3a33314421396228fd8fca9a7146df  sm8150-oneplus-guacamole.dtb
+26d25d8fa081a8d553015264ef5b59e55d49be1a518157c265f2e056c87a010f97a900eb51b11fadeedba6d8547514b8c85c5f0e07fc174f9f32cfa0c3ed30f8  sm8150-oneplus-guacamole.dtb
+46b278df987ac31f73bce997f9f4e813873d3959dcd964a201ad266e5dd4b812d0ab4d1401a30a7947ee72f3fe0b720024c43212942becd7cb19929c54687d68  70-guacamole-haptics.rules
+b2841c6c9baa07ffdfe785ea9aa0864bb915b7bea4cecdb77cfd42e9bc6d6646cfa62f2bf94b8cda78f67eb88c42c712d63a02148b22b2597e91a40ef67a521d  feedbackd-oneplus-guacamole.json
+d887f94f803f0b1b19441574cfebe10a603fcf4f63f104733cf6e088991f93cba942ff1269c8f703ef8d283033f37ed35aef6eeb4e43899d36278820464fe6e6  99-guacamole-haptics.gschema.override
 "

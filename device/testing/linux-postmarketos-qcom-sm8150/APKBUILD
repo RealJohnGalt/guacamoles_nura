@@ -3,7 +3,7 @@ maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
 pkgver=7.3.7
-pkgrel=1
+pkgrel=2
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -45,6 +45,7 @@ source="
 	0013-media-complete-the-SM8150-camera-graph.patch
 	0014-media-make-the-camera-probes-and-graph-robust.patch
 	0015-drm-msm-a6xx-restore-GBIF-QSB-side-writes-for-a640-a.patch
+	0016-Input-add-the-Awinic-AW8697-LRA-haptic-driver.patch
 "
 builddir="$srcdir/linux-$pkgver"
 
@@ -92,4 +93,23 @@ package() {
 		"$pkgdir"/usr/share/kernel/$_flavor/kernel.release
 }
 
-sha512sums=""
+sha512sums="
+059559fee90cab22a85530deb5c336633be7f710691bf242e05082d48820b8e56c9335cf2e0c87dbadf5fd562fd0c0a2aa2f539931129dc4437e53bf56ace0d6  linux-7.3.7.tar.xz
+b58e317d9b749fa5ea1048fc05b1bc38db1471f909094b08ea7045a0f9b9131b3a76771403c8767138280ecd2af447f6c0d43da40e9a28b484cd62415e5d6aa8  config-postmarketos-qcom-sm8150.aarch64
+fafedcf41bc1899dc4839a33422b7755e140aaab6542fd275f26086fd4f5eeafe497cf1b19cdd0482e003cf025c9cd6647f41d711027284b2b19079c0c6e91a4  0001-phase1-rebase-the-guacamole-6.17-bring-up-onto-7.3.7.patch
+3a7ac00da1bb94c6fbd2d720ea9b80409ba03757478f40f2a75a7bbdb5b89b7890c26e5d232194742a394e140488fee9a7059cf0980f140230c270b5b16cf39d  0002-phase1-drop-patch-backup-files.patch
+7af2961580cc3e4a0973d77c983d508539b9a62e2e7a53e4f8627a4bf456ad30486360ce30532550af2817912acd93a07a5f1a1a4c7151624a43301ca7ffccac  0003-wip-6.17-qcom-rpmh-regulator-backport-and-APSS-watch.patch
+b634bb11c84a68f65d4c83cd4099a4146b0ab92cb0236d5334dd0ae2ee43eaa513cc5ee777f593e79d8110c363b9ff2540ca4512a145d32c9143b3aad71c6440  0004-phase1-port-the-6.17-ufs-qcom-and-qmp-ufs-drivers.patch
+b7ccd33bb873dc98813a91815f5c32a4953fd463c54c324aa08efbfe07eaa416026d9da504828c78f042a9a3b80d84a712bc6f91a641db03124cea6d4b1256d7  0005-Revert-phase1-port-the-6.17-ufs-qcom-and-qmp-ufs-dri.patch
+afb31680c7f36d1ef61254881d5bb3a1698361858a4e16081ac91249dfc4c23b3626024bfda0fe8ed6662a966be9a8fa0a640a8b522a95b78b7177f4ddd2b062  0006-gpiolib-skip-the-registration-time-get_direction-swe.patch
+ec749c165a57f6ef716649225fa6abc53df8868e12b5f625796e7d8dc1b85cfe94828054a15fb9d6846b70db58131101ffe469e996d3dbfccc874f2d38994a41  0007-pinctrl-drop-the-APSS-watchdog-debug-hook.patch
+0cb8339b78e2a7a724be6cb9aef49e4de9ba94f3771355a55d158396a8f699910c1cc688fc2cf650aae8a70806b109cd25d3aa40c7e4c63eaeab48f5b0cb9c15  0008-ASoC-re-add-the-SM8150-machine-driver-and-TFA9874.patch
+ab0b33a0f5eb9613af4f0b23de4cd508fe4cbb12ea07960aab964144f42dc73e5fba0c8217f3b1653725dddb7c925d1c6369e43561fb162cf68d8f15dcbe9ea6  0009-power-backport-the-6.17-SMB5-charger-and-gauge-statu.patch
+1e7bb134abac30196ef7cec1c077a1577b7ce8c0190b019e975d2666bfb4c98372e5335c3d35391e744ef2bf902461b6d3c543bd0179f148166736f21beeef92  0010-net-ipa-add-IPA-v4.1-for-SM8150.patch
+e778a4faed02720742f81a8e3dfe836113c36dfcba91cc28c178d809d8bce3fc54136deff47634101d9825b055023b9560ea1365beefc85c089f5b1fc0ff29ff  0011-media-add-the-SM8150-camera-stack-WIP.patch
+7dc60c017c71c253e244b491d302724acdb89aa4820515631a2d49e2fbc323d69509d2f0445de001d30e4fde25a114e390e40b248dcb6877589a67a21e055b90  0012-clean-up-patch-reject-artifacts.patch
+850e156ca57b087a32213a970fcc2c8acd5c38aca35a82afaed8f20f8dbff337a76a10d17db0f29cb8222bf0e6b849c128661bf021ed639b533c79bd9573c6cc  0013-media-complete-the-SM8150-camera-graph.patch
+b78c5e84f1b9d9faff4ff2df80ecf7ee776ce7811961b7b6311dfe336ec61a0639b0c012239afa6521f02ea1c9a850db719a1ee5b79c8782f63f6bba380888c9  0014-media-make-the-camera-probes-and-graph-robust.patch
+53bb64fc298a86e4f172e27138ee0e088ee337b8eecc8a565261179d5de48ab2a5902aedef1b3bf53227006fed3f8d04b1fd5f5f0ed7475988570b205afea4fa  0015-drm-msm-a6xx-restore-GBIF-QSB-side-writes-for-a640-a.patch
+25ba62aaf005926d262e2c17b8a180bc7f8ba71f9988ed4a64620f811505fbfd2497c17b0e4b384981a8c19c905570652da598c387b40f233655ec3f85912e87  0016-Input-add-the-Awinic-AW8697-LRA-haptic-driver.patch
+"
