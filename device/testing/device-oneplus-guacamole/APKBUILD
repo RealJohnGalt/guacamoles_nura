@@ -4,7 +4,7 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=44
+pkgrel=46
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -318,5 +318,5 @@ fd1852a8703fda889cf1c5d9acdf1d4fc341b0b18b8526521c47dae5c0939db10a384902f7972bc5
 ba39e3ba11433ffc5d0673ab46febff968b7841b7b3d7dd1002f44bc3cd00ba7615b3d13f1dcb92e4d603ef39e8152ba25ad7e53fd63efa4df3d5c61ed6f5fd8  guacamole-sensors-20261125.tar.gz
 6b72f25bbb8f93a90df47ad4858c3d21b26882a62875c57bf88627a968a3f4617257abf89723982829e7980884ace9480ab84acef8631d62cf17fac86eb69421  sm8150-oneplus-guacamole.dtb
 3c9eb2facc3798354ee0ba09d0b5d5b7cff6ee5342420cb641f68f9514ccb81d509513bc8afbd0ae504e58b103945ae6c455f5b8ca1d0071b108cba7c5eb139f  70-guacamole-haptics.rules
-787bdccd2e8d77b3bd1c3b7c36539332ddd340fa0b75a4088b9dd7c2fd3f112b7c043a03cbaf945cba0c47603007d656eddcb67ad61bbdd6a77914be52d8faf9  feedbackd-oneplus-guacamole.json
+d7ebf4ed1693f3bdeb179a7ea6fa8396774e45919a5ad312d0a353839ba7f66282f9131609fd1f4b5b33d7edbe56840a559eedca7254bc51b2a7f4c9e410d468  feedbackd-oneplus-guacamole.json
 "

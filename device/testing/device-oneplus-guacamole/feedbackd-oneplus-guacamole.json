@@ -8,14 +8,14 @@
         {
           "event-name" : "button-pressed",
           "type"       : "VibraPattern",
-          "magnitudes" : [ 1.0 ],
-          "durations"  : [ 100 ]
+          "magnitudes" : [ 0.4 ],
+          "durations"  : [ 20 ]
         },
         {
           "event-name" : "key-pressed",
           "type"       : "VibraPattern",
-          "magnitudes" : [ 1.0 ],
-          "durations"  : [ 100 ]
+          "magnitudes" : [ 0.4 ],
+          "durations"  : [ 30 ]
         }
       ]
     },
@@ -24,15 +24,13 @@
       "feedbacks" : [
         {
           "event-name" : "button-pressed",
-          "type"       : "VibraPattern",
-          "magnitudes" : [ 1.0 ],
-          "durations"  : [ 100 ]
+          "type"       : "Sound",
+          "effect"     : "button-pressed"
         },
         {
           "event-name" : "key-pressed",
-          "type"       : "VibraPattern",
-          "magnitudes" : [ 1.0 ],
-          "durations"  : [ 100 ]
+          "type"       : "Sound",
+          "effect"     : "key-pressed"
         }
       ]
     }
