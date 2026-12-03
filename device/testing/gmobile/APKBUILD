@@ -1,0 +1,58 @@
+maintainer="team/phosh <achill@achill.org>"
+pkgname=gmobile
+pkgver=0.7.5
+pkgrel=1
+pkgdesc="Functions useful in mobile related, glib based projects"
+url="https://gitlab.gnome.org/World/Phosh/gmobile"
+arch="all"
+license="GPL-3.0-only"
+makedepends="
+	meson
+	glib-dev
+	json-glib-dev
+	gobject-introspection-dev
+	vala
+	"
+subpackages="
+	$pkgname-dbg
+	$pkgname-dev
+	$pkgname-examples
+	$pkgname-udev
+	"
+replaces="phoc"
+source="https://sources.phosh.mobi/releases/gmobile/gmobile-$pkgver.tar.xz
+	oneplus_guacamole.json
+	"
+
+prepare() {
+	cd "$builddir"
+	cp "$srcdir/oneplus_guacamole.json" \
+		data/devices/display-panels/oneplus,guacamole.json
+	sed -i '/oneplus,enchilada.json/a\    <file preprocess="json-stripblanks">devices/display-panels/oneplus,guacamole.json</file>' \
+		data/gmobile.gresources.xml
+}
+
+build() {
+	abuild-meson build
+	meson compile -C build
+}
+
+check() {
+	meson test -C build
+}
+
+package() {
+	DESTDIR="$pkgdir" meson install --no-rebuild -C build
+}
+
+examples() {
+	pkgdesc="$pkgdesc (examples)"
+	depends="phoc phosh"
+
+	amove usr/bin
+}
+
+sha512sums="
+ddf45c59065de079ff4b83b9f10086604abd2654e85423d429c7ac09ba2e2338dce806d8e291aba5183fb82fdd38d1c27ea87dc75084214fe8f6a7cc956684a5  gmobile-0.7.5.tar.xz
+f30927634d237f29bcc408f8fd67624e9585dddc107be9fd35d45ee16106b71e98922bda37930057015c525e9eaaa04903cdcaa4ec52be6221ac735dfe741cf3  oneplus_guacamole.json
+"
