@@ -1,0 +1,41 @@
+From 0ab188545b5de36db92366c23bc350226d64ed1f Mon Sep 17 00:00:00 2001
+From: guacamole bringup <bringup@localhost>
+Date: Tue, 1 Dec 2026 20:23:01 -0500
+Subject: [PATCH 06/15] gpiolib: skip the registration-time get_direction sweep
+
+7.3 initialises GPIOD_FLAG_IS_OUT for every descriptor at chip
+registration by calling gc->get_direction().  On SM8150 that reads the
+TLMM south tile, which faults at this point in boot and turns the
+deferred-probe pass into a panic.  Restore the pre-7.3 behaviour: seed
+the flag from gc->direction_input and let gpio_get_direction() query
+the hardware on demand.
+---
+ drivers/gpio/gpiolib.c | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/gpio/gpiolib.c b/drivers/gpio/gpiolib.c
+index a16a787c5..1be73f49e 100644
+--- a/drivers/gpio/gpiolib.c
++++ b/drivers/gpio/gpiolib.c
+@@ -1327,12 +1327,12 @@ int gpiochip_add_data_with_key(struct gpio_chip *gc, void *data,
+ 		 * and return -EINVAL. Also: there's no need to take the SRCU
+ 		 * lock here.
+ 		 */
+-		if (gc->get_direction && gpiochip_line_is_valid(gc, desc_index))
+-			assign_bit(GPIOD_FLAG_IS_OUT, &desc->flags,
+-				   !gc->get_direction(gc, desc_index));
+-		else
+-			assign_bit(GPIOD_FLAG_IS_OUT,
+-				   &desc->flags, !gc->direction_input);
++		/*
++		 * PMOS: do not call get_direction() for every line at
++		 * registration.  On SM8150 the TLMM south tile faults when
++		 * read this early; 6.17 did not do this loop.
++		 */
++		assign_bit(GPIOD_FLAG_IS_OUT, &desc->flags, !gc->direction_input);
+ 	}
+ 
+ 	ret = of_gpiochip_add(gc);
+-- 
+2.56.1
+

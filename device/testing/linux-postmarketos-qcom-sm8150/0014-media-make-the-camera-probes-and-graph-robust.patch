@@ -1,0 +1,211 @@
+From f2d5ed65d7e3555e5e38c6aea31e42273b40a37e Mon Sep 17 00:00:00 2001
+From: guacamole bringup <bringup@localhost>
+Date: Wed, 2 Dec 2026 08:54:12 -0500
+Subject: [PATCH 14/15] media: make the camera probes and graph robust
+
+The S5K3M5 sometimes loses the first CCI chip-id transaction while its
+supplies/MCLK settle; power-cycle and retry up to three times.  CAMSS
+now creates the sensor -> CSIPHY link in the async bound callback and
+registers the bound sensors' subdev nodes from a 3 s delayed work, so
+one failed sensor no longer leaves every camera unlinked.  Cold-boot
+verified twice: all three rear cameras enumerate and S5K3M5 raw
+capture works.
+---
+ drivers/media/i2c/s5k3m5.c                | 26 +++++--
+ drivers/media/platform/qcom/camss/camss.c | 84 ++++++++++++++---------
+ drivers/media/platform/qcom/camss/camss.h |  3 +
+ 3 files changed, 75 insertions(+), 38 deletions(-)
+
+diff --git a/drivers/media/i2c/s5k3m5.c b/drivers/media/i2c/s5k3m5.c
+index e01a37be8..85a8364b1 100644
+--- a/drivers/media/i2c/s5k3m5.c
++++ b/drivers/media/i2c/s5k3m5.c
+@@ -1265,15 +1265,27 @@ static int s5k3m5_probe(struct i2c_client *client)
+ 		return dev_err_probe(s5k3m5->dev, ret,
+ 				     "failed to get supply regulators\n");
+ 
+-	/* The sensor must be powered on to read the CHIP_ID register */
+-	ret = s5k3m5_power_on(s5k3m5->dev);
+-	if (ret)
+-		return ret;
+-
+-	ret = s5k3m5_identify_sensor(s5k3m5);
++	/* The sensor must be powered on to read the CHIP_ID register.
++	 * The CCI master can lose the first transaction while the sensor's
++	 * supplies and MCLK are still settling, so power-cycle and retry. */
++	for (i = 0; i < 3; i++) {
++		ret = s5k3m5_power_on(s5k3m5->dev);
++		if (ret)
++			return ret;
++
++		usleep_range(20 * USEC_PER_MSEC, 25 * USEC_PER_MSEC);
++		ret = s5k3m5_identify_sensor(s5k3m5);
++		if (!ret)
++			break;
++
++		dev_warn(s5k3m5->dev,
++			 "chip id read failed (%d), retry %u\n", ret, i + 1);
++		s5k3m5_power_off(s5k3m5->dev);
++		usleep_range(20 * USEC_PER_MSEC, 25 * USEC_PER_MSEC);
++	}
+ 	if (ret) {
+ 		dev_err_probe(s5k3m5->dev, ret, "failed to find sensor\n");
+-		goto power_off;
++		return ret;
+ 	}
+ 
+ 	s5k3m5->mode = &s5k3m5_supported_modes[0];
+diff --git a/drivers/media/platform/qcom/camss/camss.c b/drivers/media/platform/qcom/camss/camss.c
+index 1165f6a4b..ca2851fc4 100644
+--- a/drivers/media/platform/qcom/camss/camss.c
++++ b/drivers/media/platform/qcom/camss/camss.c
+@@ -5404,51 +5404,61 @@ static int camss_subdev_notifier_bound(struct v4l2_async_notifier *async,
+ 		container_of(asd, struct camss_async_subdev, asd);
+ 	u8 id = csd->interface.csiphy_id;
+ 	struct csiphy_device *csiphy = &camss->csiphy[id];
++	struct media_entity *input = &csiphy->subdev.entity;
++	struct media_entity *sensor = &subdev->entity;
++	unsigned int i;
++	int ret;
+ 
+ 	csiphy->cfg.csi2 = &csd->interface.csi2;
+ 	subdev->host_priv = csiphy;
+ 
++	for (i = 0; i < sensor->num_pads; i++) {
++		if (sensor->pads[i].flags & MEDIA_PAD_FL_SOURCE)
++			break;
++	}
++	if (i == sensor->num_pads) {
++		dev_err(camss->dev, "No source pad in external entity\n");
++		return -EINVAL;
++	}
++
++	ret = media_create_pad_link(sensor, i, input, MSM_CSIPHY_PAD_SINK,
++				    MEDIA_LNK_FL_IMMUTABLE | MEDIA_LNK_FL_ENABLED);
++	if (ret < 0) {
++		camss_link_err(camss, sensor->name, input->name, ret);
++		return ret;
++	}
++
+ 	return 0;
+ }
+ 
+-static int camss_subdev_notifier_complete(struct v4l2_async_notifier *async)
++static int camss_register_subdev_nodes(struct camss *camss)
+ {
+-	struct camss *camss = container_of(async, struct camss, notifier);
+-	struct v4l2_device *v4l2_dev = &camss->v4l2_dev;
+-	struct v4l2_subdev *sd;
++	int ret = 0;
+ 
+-	list_for_each_entry(sd, &v4l2_dev->subdevs, list) {
+-		struct csiphy_device *csiphy = sd->host_priv;
+-		struct media_entity *input, *sensor;
+-		unsigned int i;
+-		int ret;
++	mutex_lock(&camss->nodes_lock);
++	if (!camss->nodes_registered) {
++		ret = v4l2_device_register_subdev_nodes(&camss->v4l2_dev);
++		if (!ret)
++			camss->nodes_registered = true;
++	}
++	mutex_unlock(&camss->nodes_lock);
+ 
+-		if (!csiphy)
+-			continue;
++	return ret;
++}
+ 
+-		input = &csiphy->subdev.entity;
+-		sensor = &sd->entity;
++static void camss_register_nodes_work(struct work_struct *work)
++{
++	struct camss *camss =
++		container_of(to_delayed_work(work), struct camss, nodes_work);
+ 
+-		for (i = 0; i < sensor->num_pads; i++) {
+-			if (sensor->pads[i].flags & MEDIA_PAD_FL_SOURCE)
+-				break;
+-		}
+-		if (i == sensor->num_pads) {
+-			dev_err(camss->dev,
+-				"No source pad in external entity\n");
+-			return -EINVAL;
+-		}
++	camss_register_subdev_nodes(camss);
++}
+ 
+-		ret = media_create_pad_link(sensor, i, input,
+-					    MSM_CSIPHY_PAD_SINK,
+-					    MEDIA_LNK_FL_IMMUTABLE | MEDIA_LNK_FL_ENABLED);
+-		if (ret < 0) {
+-			camss_link_err(camss, sensor->name, input->name, ret);
+-			return ret;
+-		}
+-	}
++static int camss_subdev_notifier_complete(struct v4l2_async_notifier *async)
++{
++	struct camss *camss = container_of(async, struct camss, notifier);
+ 
+-	return v4l2_device_register_subdev_nodes(&camss->v4l2_dev);
++	return camss_register_subdev_nodes(camss);
+ }
+ 
+ static const struct v4l2_async_notifier_operations camss_subdev_notifier_ops = {
+@@ -5593,6 +5603,9 @@ static int camss_probe(struct platform_device *pdev)
+ 	if (!camss)
+ 		return -ENOMEM;
+ 
++	mutex_init(&camss->nodes_lock);
++	INIT_DELAYED_WORK(&camss->nodes_work, camss_register_nodes_work);
++
+ 	camss->res = of_device_get_match_data(dev);
+ 
+ 	atomic_set(&camss->ref_count, 0);
+@@ -5702,6 +5715,13 @@ static int camss_probe(struct platform_device *pdev)
+ 		goto err_media_device_unregister;
+ 	}
+ 
++	/*
++	 * If one sensor never binds (flaky CCI/power), the notifier never
++	 * completes.  Still expose the subdev nodes for the sensors that did
++	 * bind so libcamera can use them.
++	 */
++	schedule_delayed_work(&camss->nodes_work, msecs_to_jiffies(3000));
++
+ 	return 0;
+ 
+ err_media_device_unregister:
+@@ -5722,6 +5742,7 @@ static int camss_probe(struct platform_device *pdev)
+ 
+ void camss_delete(struct camss *camss)
+ {
++	cancel_delayed_work_sync(&camss->nodes_work);
+ 	v4l2_device_unregister(&camss->v4l2_dev);
+ 	media_device_unregister(&camss->media_dev);
+ 	media_device_cleanup(&camss->media_dev);
+@@ -5739,6 +5760,7 @@ static void camss_remove(struct platform_device *pdev)
+ {
+ 	struct camss *camss = platform_get_drvdata(pdev);
+ 
++	cancel_delayed_work_sync(&camss->nodes_work);
+ 	v4l2_async_nf_unregister(&camss->notifier);
+ 	v4l2_async_nf_cleanup(&camss->notifier);
+ 	camss_unregister_entities(camss);
+diff --git a/drivers/media/platform/qcom/camss/camss.h b/drivers/media/platform/qcom/camss/camss.h
+index 20a177aad..3c9d8620a 100644
+--- a/drivers/media/platform/qcom/camss/camss.h
++++ b/drivers/media/platform/qcom/camss/camss.h
+@@ -126,6 +126,9 @@ struct camss {
+ 	struct v4l2_device v4l2_dev;
+ 	struct v4l2_async_notifier notifier;
+ 	struct media_device media_dev;
++	struct mutex nodes_lock;
++	bool nodes_registered;
++	struct delayed_work nodes_work;
+ 	struct device *dev;
+ 	struct csiphy_device *csiphy;
+ 	struct tpg_device *tpg;
+-- 
+2.56.1
+

@@ -1,0 +1,34 @@
+From fa9a5a37b421a4bcbf3f607821302e8be086593d Mon Sep 17 00:00:00 2001
+From: guacamole bringup <bringup@localhost>
+Date: Tue, 1 Dec 2026 21:14:41 -0500
+Subject: [PATCH 13/15] media: complete the SM8150 camera graph
+
+The camss parser was adding an async connection for the disabled
+port@2 endpoint (the dead IMX471 node), so the notifier never
+completed and libcamera saw no sensors.  Skip unavailable endpoints;
+the three enabled sensors then link to their CSIPHY and libcamera
+enumerates all three rear cameras.  Raw captures work: IMX586
+4000x3000 SRGGB10, S5K3M5 2104x1184 SGRBG10.
+---
+ drivers/media/platform/qcom/camss/camss.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/drivers/media/platform/qcom/camss/camss.c b/drivers/media/platform/qcom/camss/camss.c
+index 92382bc55..1165f6a4b 100644
+--- a/drivers/media/platform/qcom/camss/camss.c
++++ b/drivers/media/platform/qcom/camss/camss.c
+@@ -5025,6 +5025,11 @@ static int camss_parse_ports(struct camss *camss)
+ 	fwnode_graph_for_each_endpoint(fwnode, ep) {
+ 		struct camss_async_subdev *csd;
+ 
++		if (!fwnode_device_is_available(ep)) {
++			fwnode_handle_put(ep);
++			continue;
++		}
++
+ 		csd = v4l2_async_nf_add_fwnode_remote(&camss->notifier, ep,
+ 						      typeof(*csd));
+ 		if (IS_ERR(csd)) {
+-- 
+2.56.1
+

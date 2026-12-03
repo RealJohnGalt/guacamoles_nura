@@ -1,0 +1,72 @@
+From f29f317d3b24e0f987e92de195db42d04744b974 Mon Sep 17 00:00:00 2001
+From: guacamole bringup <bringup@localhost>
+Date: Tue, 1 Dec 2026 20:26:43 -0500
+Subject: [PATCH 07/15] pinctrl: drop the APSS watchdog debug hook
+
+The core_initcall pet timer stopped after 120 s, so the APSS watchdog
+bit at about 150 s and reset the phone.  The qcom-wdt driver takes the
+watchdog over at probe and the watchdog core keeps pinging it; the
+debug hook is no longer needed now that the 7.3 boot reaches userspace.
+---
+ drivers/pinctrl/qcom/pinctrl-sm8150.c | 45 ---------------------------
+ 1 file changed, 45 deletions(-)
+
+diff --git a/drivers/pinctrl/qcom/pinctrl-sm8150.c b/drivers/pinctrl/qcom/pinctrl-sm8150.c
+index 32d4ab67e..526cc7bb3 100644
+--- a/drivers/pinctrl/qcom/pinctrl-sm8150.c
++++ b/drivers/pinctrl/qcom/pinctrl-sm8150.c
+@@ -7,51 +7,6 @@
+ 
+ #include "pinctrl-msm.h"
+ 
+-#include <linux/io.h>
+-#include <linux/workqueue.h>
+-#include <linux/sched/debug.h>
+-
+-static void __iomem *pmos_wdt_base;
+-static struct timer_list pmos_pet_timer;
+-static unsigned int pmos_pet_count;
+-
+-static void pmos_show_state_work(struct work_struct *work)
+-{
+-	show_state_filter(0);
+-}
+-static DECLARE_WORK(pmos_show_state, pmos_show_state_work);
+-static struct workqueue_struct *pmos_state_wq;
+-
+-static void pmos_pet(struct timer_list *t)
+-{
+-	if (pmos_wdt_base)
+-		writel(1, pmos_wdt_base + 0x04);
+-	if (pmos_pet_count == 18 && pmos_state_wq)
+-		queue_work(pmos_state_wq, &pmos_show_state);
+-	if (++pmos_pet_count < 24)
+-		mod_timer(&pmos_pet_timer, jiffies + msecs_to_jiffies(5000));
+-}
+-
+-static int __init pmos_arm_apss_wdt(void)
+-{
+-	void __iomem *base = ioremap(0x17c10000, 0x1000);
+-	u32 rate = 32768;
+-
+-	if (!base)
+-		return 0;
+-	pmos_wdt_base = base;
+-	writel(0, base + 0x08);
+-	writel(1, base + 0x04);
+-	writel(29 * rate, base + 0x10);
+-	writel(30 * rate, base + 0x14);
+-	writel(1, base + 0x08);
+-	pmos_state_wq = alloc_workqueue("pmos_state", 0, 1);
+-	timer_setup(&pmos_pet_timer, pmos_pet, 0);
+-	mod_timer(&pmos_pet_timer, jiffies + msecs_to_jiffies(5000));
+-	return 0;
+-}
+-core_initcall(pmos_arm_apss_wdt);
+-
+ static const char * const sm8150_tiles[] = {
+ 	"north",
+ 	"south",
+-- 
+2.56.1
+

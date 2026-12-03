@@ -2,12 +2,12 @@
 maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
-pkgver=6.17.0
-pkgrel=68
+pkgver=7.3.7
+pkgrel=1
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
-url="https://gitlab.com/sm8150-mainline/linux"
+url="https://www.kernel.org"
 license="GPL-2.0-only"
 options="!strip !check !tracedeps
 	pmb:cross-native
@@ -26,78 +26,27 @@ makedepends="
 	python3
 	"
 
-_tag="v$pkgver-sm8150"
-
 # Source
 source="
-	linux-$_tag.tar.gz::$url/-/archive/$_tag/linux-$_tag.tar.gz
+	linux-$pkgver.tar.xz::https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$pkgver.tar.xz
 	config-$_flavor.$arch
-	0001-lid-switch-fix.patch
-	0002-enable-ufs.patch
-	0003-fix-llvm-build.patch
-	0004-drm-msm-enable-native-guacamole-dsc-panel.patch
-	0005-input-s6sy761-add-optional-reset-gpio.patch
-	0006-i2c-qcom-geni-fifo-mode.patch
-	0007-asoc-codecs-add-tfa9874-speaker-amplifier-driver.patch
-	0008-asoc-sm8150-add-quaternary-mi2s-speaker-backend.patch
-	0009-ath10k-wcn3990-skip-quiet-mode.patch
-	0010-ufs-qcom-cap-sm8150-at-hs-g3.patch
-	0011-power-supply-qcom-smbx-smb5-limits-and-aicl.patch
-	0012-power-supply-bq27xxx-report-full-only-while-supplied.patch
-	0013-net-ipa-add-ipa-v4.1-platform-data.patch
-	0014-net-ipa-add-ipa-v4.1-register-definitions.patch
-	0015-net-ipa-bound-gsi-trans-commit-wait.patch
-	0016-net-ipa-v4.1-endp-init-ctrl.patch
-	0017-misc-fastrpc-allocate-sensors-messages-from-the-reserved-pool.patch
-	0018-power-supply-qcom-smbx-select-usb3-sdp-current.patch
-	0019-power-supply-qcom-smbx-expose-input-current-limit.patch
-	0020-power-supply-qcom-smbx-continuous-5v-to-12v-input-window.patch
-	0021-usb-typec-qcom-pmic-typec-count-vbus-above-vsafe0v-as-present.patch
-	0022-power-supply-qcom-smbx-follow-the-type-c-source-current-limit.patch
-	0023-usb-typec-qcom-pmic-typec-log-port-status-on-vbus-irq.patch
-	0024-usb-typec-qcom-pmic-typec-exit-the-sink-state-on-cc-only.patch
-	0025-media-camss-add-sm8150-support.patch
-	0026-media-camss-give-sm8150-its-own-csiphy-generation.patch
-	0027-media-camss-report-vfe-interrupt-status.patch
-	0028-media-camss-keep-sm8150-dma-in-range.patch
-	0029-media-camss-vote-camera-noc-bandwidth-on-sm8150.patch
-	0030-media-camss-program-the-sm8150-camnoc-qos.patch
-	0031-media-camss-vote-the-internal-sm8150-camnoc-path.patch
-	0032-media-camss-enable-the-sm8150-hf-axi-bridge.patch
-	0033-media-qcom-camss-add-SM8150-C-PHY-support.patch
-	0034-media-qcom-camss-unwind-failed-stream-starts.patch
-	0035-media-i2c-add-the-samsung-s5k3m5-sensor-driver.patch
-	0036-media-s5k3m5-report-camera-geometry-and-orientation.patch
-	0037-media-i2c-add-Sony-IMX586-main-camera.patch
-	0038-media-i2c-complete-IMX586-userspace-metadata.patch
-	0039-media-add-OnePlus-hotdog-IMX481-ultra-wide-camera.patch
-	0040-media-imx481-keep-default-exposure-in-range.patch
-	0041-media-add-OnePlus-hotdog-IMX471-front-camera.patch
-	0042-media-i2c-add-the-hotdog-telephoto-autofocus.patch
-	0043-media-i2c-add-LC898217XC-lens-actuator-support.patch
-	0044-media-lc898217xc-use-the-documented-ready-transactio.patch
-	0045-media-i2c-initialize-AK7374-from-firmware-sequence.patch
-	0046-media-qcom-camss-hold-the-vfe-required-opp-only-while-the-domain-is-on.patch
-	0047-drm-msm-fix-gem-free-for-imported-dma-bufs.patch
-	0049-usb-typec-qcom-pmic-typec-renotify-vbus-once-it-settles.patch
-	0050-drm-msm-fix-shrinker-deadlock.patch
-	0051-drm-msm-fix-vm_bo-use-after-free-in-with_vm_locks.patch
-	0052-watchdog-qcom-wdt-msm-pet.patch
-	0053-base-dd-log-probe-start.patch
-	0054-cmd-db-5g-dictionary.patch
-	0055-rpmh-rsc-tcs-reg.patch
-	0056-pinctrl-probe-prints.patch
-	0059-media-lc898217xc-retry-cci-timeouts.patch
-	0060-drm-msm-dpu-enlarge-frame-event-pool.patch
-	0061-input-s6sy761-keep-powered-across-suspend.patch
-	0062-net-ath10k-add-snoc-system-suspend-resume.patch
-	0063-remoteproc-qcom-q6v5-pas-hold-proxy-power-domains.patch
-	0064-net-qrtr-wake-the-system-for-userspace-packets.patch
-	0065-wifi-ath10k-declare-snoc-wakeup-and-reclaim-msa.patch
-	0066-remoteproc-qcom-q6v5-pas-keep-slpi-wakeup-from-aborting-suspend.patch
-	0068-wifi-ath10k-backport-6.18-group-key-and-skb-fixes.patch
+	0001-phase1-rebase-the-guacamole-6.17-bring-up-onto-7.3.7.patch
+	0002-phase1-drop-patch-backup-files.patch
+	0003-wip-6.17-qcom-rpmh-regulator-backport-and-APSS-watch.patch
+	0004-phase1-port-the-6.17-ufs-qcom-and-qmp-ufs-drivers.patch
+	0005-Revert-phase1-port-the-6.17-ufs-qcom-and-qmp-ufs-dri.patch
+	0006-gpiolib-skip-the-registration-time-get_direction-swe.patch
+	0007-pinctrl-drop-the-APSS-watchdog-debug-hook.patch
+	0008-ASoC-re-add-the-SM8150-machine-driver-and-TFA9874.patch
+	0009-power-backport-the-6.17-SMB5-charger-and-gauge-statu.patch
+	0010-net-ipa-add-IPA-v4.1-for-SM8150.patch
+	0011-media-add-the-SM8150-camera-stack-WIP.patch
+	0012-clean-up-patch-reject-artifacts.patch
+	0013-media-complete-the-SM8150-camera-graph.patch
+	0014-media-make-the-camera-probes-and-graph-robust.patch
+	0015-drm-msm-a6xx-restore-GBIF-QSB-side-writes-for-a640-a.patch
 "
-builddir="$srcdir/linux-$_tag"
+builddir="$srcdir/linux-$pkgver"
 
 prepare() {
 	default_prepare
@@ -143,71 +92,4 @@ package() {
 		"$pkgdir"/usr/share/kernel/$_flavor/kernel.release
 }
 
-sha512sums="
-274270bb0391bca972b1dffae778ff6fc372457b658e9252104d9894c9f24739e25df7021378cf0ac9c650cc417d0cdcdf1baa88bfdcd494920ee183298e1f34  linux-v6.17.0-sm8150.tar.gz
-cf6939bbb5db2916b3008e2f4348e1c4479101a207e184bcfa7daf0fcbbc21316db0dd4f1686d4450cc2144b83b3d3c7d6752695989279d849e73981a9f3c973  config-postmarketos-qcom-sm8150.aarch64
-15422195814314d8f9ce905408d1256bec753ca1b58babc59391c4cb8b4fbbc9034c622129d52964ccceb39e6f4326f0eae5ca9271496e1a0432416ecd09cc1d  0001-lid-switch-fix.patch
-316decafef4528b3d8fa9ce1f2c1588048ae0a99adf088d61372d84ff95ae7bf58e5cc0d03d73201f1735f3d523468d98113ac575714930229434a46385a5c3d  0002-enable-ufs.patch
-61653196d559a725e372597f7a2d8da4f308bc14c610fce6ecc982fab25757dd37a684480b32c1b05547144c1ec14000f6ddf542c605894edb68e7484d40fbf1  0003-fix-llvm-build.patch
-7276f32ca64653af23b915fa296bbcc088aeff061875d6627255e516f522ac52d897dc490a880d9bf8b611b2cee6efed6ac91e3dcb8ec750b5c1024de52b704e  0004-drm-msm-enable-native-guacamole-dsc-panel.patch
-d7177b77992d5b8d35fc1129422263195bc7a704ffef34d4dd100b1d70aa6b1657288a27640380bf53904cbad69ce1febd49f733694e92ae4d6dcf12a83fadd9  0005-input-s6sy761-add-optional-reset-gpio.patch
-e5da312d8c0e798f869026bd9a21d385c5dc9d2fbfc1f83f969651a2179aacc69f50661ebf0d2ee5533911b08d54e669daad19c963b0308061f8ff68d616d2f3  0006-i2c-qcom-geni-fifo-mode.patch
-af3dbf57c8052868f269440bbe9bdc9023cf51f626d7ede12599b41ec5b5c4895dd015bbf5981db463b0fab22efec8565131dbe4b453d5bf82f1732b1f7b9647  0007-asoc-codecs-add-tfa9874-speaker-amplifier-driver.patch
-7455a40ce9df41e4d78ccede2fb8875222caaa689bf4541c7ee89d248d914328a815ee4d912299c874fef80ac81960fde8e811f6df9a7ffc4bf7106a92a74ac0  0008-asoc-sm8150-add-quaternary-mi2s-speaker-backend.patch
-7bf90e9d88e6aa3f06d10961c8960c338e526b90421432bdda8de27f81ea562c27b4c22a003b50f3c91bef0c60ea3c739ab3b59203c5d7ad2b21f1811fc340d9  0009-ath10k-wcn3990-skip-quiet-mode.patch
-f1544115b86d522f0b8b537436316d87ecfbf2e508d8a1ea6ec851088e4978f50ba04c02bf1ab9182958c2ce31d6ed9b1ab7c24e4f21443bbd6ca0740806c3be  0010-ufs-qcom-cap-sm8150-at-hs-g3.patch
-bf0a3c23a6b316487a79c5637d2437d539c430658d04703d8fb4cd9c54d75f4f24272b0f7dd971eda199f00ed3de6efb513fbc365d8cd911c7374a9d768acf77  0011-power-supply-qcom-smbx-smb5-limits-and-aicl.patch
-acaf8fd0728f14d2540c2f9f8cf0b6563a5df2a31aaf5c2dfa2122348ad6465f1b76fab701507c2c29678ad9024c8f12ac9a2a9c92c5ddbc4a74d42f0fac7cfb  0012-power-supply-bq27xxx-report-full-only-while-supplied.patch
-7bd5540b3bcf7f41582ca177edb27cdd7db01409c15fc3d536d2e303047b990c7d07fd1e8622717d98a18a32872323b600bcdfecf4637959ecedddf323391676  0013-net-ipa-add-ipa-v4.1-platform-data.patch
-cbba23a302209890f06884dce26c792dc71af8a8817b6ab85898a474b9aea0d736dfaf9a08411d41a08ccc72f2e4261f64372ab14903768fb7d3886989d8821d  0014-net-ipa-add-ipa-v4.1-register-definitions.patch
-ca71b6c960f8d13d529ef4966a031aee8c2fc755ee6545596578ad76719e0edde62ba8748d6ec7517ba57a39572beeca350fd2b4c883b1d3b48cbb490aa983bb  0015-net-ipa-bound-gsi-trans-commit-wait.patch
-8e086382ba2381dc5d23234648b20836770b025bec196a745e177cae35bf959d22488558127dbe57dfb13697e5bdcdae6353bbc990b3bdf29f8526851d2919fd  0016-net-ipa-v4.1-endp-init-ctrl.patch
-b94243216bd03d7871927790da475443a82d6a207c60f6c6fb0c8cd7218df6fa09bcce4c29a5e9b52ab2cefc842dcacb4f1fb6bb66544d7cda0bed0dd6cbe013  0017-misc-fastrpc-allocate-sensors-messages-from-the-reserved-pool.patch
-13fc0b078dd3c660da68540963f2080d72d4ca8575602759bfc95376c4fe348b1f93d22bb4bad452b5de3b83c72f6153837d0479d16854eec9f1f520bea2a160  0018-power-supply-qcom-smbx-select-usb3-sdp-current.patch
-36df98e9bbe6cfa27f509c4f67c9f6325b68c2f7270baf3fe5873a9c82487e73d342c3a92a94f89b67037540201e77ba5b63f6c875c10d9e7b05d2a8bc92331d  0019-power-supply-qcom-smbx-expose-input-current-limit.patch
-fa0e249ae86f782b24baa0a4d17105d2098177909a109a004b7591df8edcc7a938cc6e9dc5506677c482ff8a9079eee808a332ccd167efcca96af918f7b6c053  0020-power-supply-qcom-smbx-continuous-5v-to-12v-input-window.patch
-d7be0ca8533c3ae01a68ab6b5face782c4aa22f71244e4b802069fce7a0f73a8ec22322ed9ff0bb1855231a7754803e2bff9091e4de35612492b7391262ad249  0021-usb-typec-qcom-pmic-typec-count-vbus-above-vsafe0v-as-present.patch
-1bdc1dd5e1e6ed7101dfb538c05686e51d83f398dd2a4fc26631c2525a930a910c4715538f33ae7eef46283da212456546a20f8365d75464ba81f5d78d06802a  0022-power-supply-qcom-smbx-follow-the-type-c-source-current-limit.patch
-da931db441637e9c8d8c1790ee67df0a18680de9ed5d9d519fdd7213ef6d191707e23dbfe88e28e712a6be43a4e5d2b4641f15726111751bb3619fb5eb934e69  0023-usb-typec-qcom-pmic-typec-log-port-status-on-vbus-irq.patch
-a98becf1c7bc9314c5dca98e0b1920068c448ae635d0951d90d721784eb2f500cf0b9368beb8c8827550114d7116906996c0fdd8948a4920d48eadbfe1a21180  0024-usb-typec-qcom-pmic-typec-exit-the-sink-state-on-cc-only.patch
-4887a85e1649c889930c1385657cfd6d52f49f97819a0dff633e49052903a2c8ded680391cc89d8cf240f5c5d00bff15e17799b447d7e2e1fe6bf212b4116c41  0025-media-camss-add-sm8150-support.patch
-8256d9e5d033d02ef21bef09242daa34e385640beceff85ed0b5080c9860d1759f5bbfc75062524dbcb664c6d781b4f8e5f76fdfce76e47b10c77800d0f3aae1  0026-media-camss-give-sm8150-its-own-csiphy-generation.patch
-5bb8cc88a71ba3affea3910d779cadc2e25a40f0fbe196cf11c8fcbac975b6f1f8518164e168bb7b6359973e274f9023a0c5e30c5060d2677453a95234bd4743  0027-media-camss-report-vfe-interrupt-status.patch
-f432a92f28e1ff748a26a0a467a0d460c79b6439bc2afc72dea18b0f0edde3b35291c6ae2879fae322967007862d0b368f8192c6ccf60be230635963d96cdce6  0028-media-camss-keep-sm8150-dma-in-range.patch
-a50b57bb744fcb60d731efccfb7d588c89c8ee51bfcf5c4e43cd84dad400453d9ff2a4f233e6b29aea90a20750379a9351f05a97fb3171db33e1ed9c1ef53d47  0029-media-camss-vote-camera-noc-bandwidth-on-sm8150.patch
-bb3c76cb69464b438fe99d433db6f9a9334fd44a34bd5c2271a6d29e69e6c89d7cafc2a5da525938ba3ca1d6d8ec52eb8cf127c9e889c5afafeb7d1f9ff40c4c  0030-media-camss-program-the-sm8150-camnoc-qos.patch
-e4314e961f496e87198952e0c95e6b83957a9414379ce69019d90e0334dbf1a6a813e99425f48a9971e469bbffbcbc663ab272a967a42abf5f0017c56d08286b  0031-media-camss-vote-the-internal-sm8150-camnoc-path.patch
-a20d00fb6934135922176b1a370f85ba2148bc0d3f428cb9d379d848f68ad4df63056e91acf2e3589913fb4fd40dc300841d8b9fc0b956b5382d719140187de2  0032-media-camss-enable-the-sm8150-hf-axi-bridge.patch
-d9260460b232e4afbef593ef8573bd96dbf3489cb5083fb6870dcd306baea3d1ee1e72c86611de77adc31a3d2856bc2ebeb057b93795bb5cd71620869f8ef0a3  0033-media-qcom-camss-add-SM8150-C-PHY-support.patch
-cdcc79fde2e21a2324d28b9371e22c7baa1c819cad0221d68f0212716be85776abc4256e52b7c3413ad1b83c2b589480315187b6601c6107b17f0ffa3e89a5d7  0034-media-qcom-camss-unwind-failed-stream-starts.patch
-f00f259692ef9b8cf16bac44e02dbe41ab1d71f821b33e1685fde0629124f2908d5a15e2394c933a1e9e01443c182b7a9a790aa27a2b9a628dd79175ee03f326  0035-media-i2c-add-the-samsung-s5k3m5-sensor-driver.patch
-4d574e68475dad340e8c8067e71547dbf88eed3ccf8bb087e86712496c40805b01386623c62888841a8ee0dc5c0134103a46464f750d1ebde0f60fa1050104d3  0036-media-s5k3m5-report-camera-geometry-and-orientation.patch
-d7e49c188492a4b9da386d9c0923c1276f67aaf548f2c0a3a570640ccda95e486946d3aa3382961904f7655606fe4f67f28de9f78213ed585615235d17dc0b30  0037-media-i2c-add-Sony-IMX586-main-camera.patch
-3410770f41696beef524946d42c8d63d176a0c9a7f7fdc7f3f5d0aed77bd6eb751be6b739b5c53bb202bd1dd46bcfb070bbb2351e1050265eaf90c492852e038  0038-media-i2c-complete-IMX586-userspace-metadata.patch
-c18e4d4212e1a49748204458140848391dc1928725fa1395fb7bd8c476784750558e9e43320ff10d5b2e4608f03ea8a7a4c0b88c59fa53dcade5c790ec532454  0039-media-add-OnePlus-hotdog-IMX481-ultra-wide-camera.patch
-40eae3f61a0d96d20cea36809ec439541e55c13d5150ebe9c72ee659e34cff4805d3f8f173587a4ee76879bed343b267d4e8acbc2ccb3347e8604c3c98c6aaa4  0040-media-imx481-keep-default-exposure-in-range.patch
-4b7b64ad566753a3086622ab0bd9658748a0cdbee895fe21efcdba409df883f5548a724d399c6eea1031a0a20550588f7d7043396affd6ef211daef09110aed9  0041-media-add-OnePlus-hotdog-IMX471-front-camera.patch
-65bb3ea6d5003ba5813bb8cfb2c763f8d67beb8e6417d76c107a7c5b64b3b9d5c07d0bba943adb23a9512f36461a170134b087a6affcc0101f1751862406fce0  0042-media-i2c-add-the-hotdog-telephoto-autofocus.patch
-04172eca1f1b1354551c4157b411b61027e2075e894f2a4a6e2c33845d5e0ef2f045a0e6bf0ffc6dcd586639d63bef0f462934d985b659f74d349b30ddb89a62  0043-media-i2c-add-LC898217XC-lens-actuator-support.patch
-e8609e0b7eb193aa565095913327deee451fc916a076ae8535d8396281e7499b0248c69298dfc58c733f8d56d541eb1342e469c116e3f5e0482d36f299655ad4  0044-media-lc898217xc-use-the-documented-ready-transactio.patch
-a599c216a8897d678a2c65550d0ce4e02ed4ec71554514cf55ad36a323f76d2813d9a47df58340c2a3e8d68ddd550dc7d24dfad62caaa16c4094a36e1d9d04e4  0045-media-i2c-initialize-AK7374-from-firmware-sequence.patch
-db8de90822c339cf1df7a08b3c44b610132b9bed57b96c102418114ca3663c00ebd549e8cba5cef34a6e79a37e454d8f5d5d8813d65b161b80c29408976d9047  0046-media-qcom-camss-hold-the-vfe-required-opp-only-while-the-domain-is-on.patch
-9c40f0733e21b341c7718bfc5251a5cd48c4dd99a34e2dcb18a690484f87236aa6330a0a60a09c0d1e6ef41f8c528a151454e3bdcc824209e39009ceb77a2007  0047-drm-msm-fix-gem-free-for-imported-dma-bufs.patch
-4a3ac0a8620b9b281bced77f478e06f7094b3c6ed59c82c871b33170802f4f2a20fb57ad62ab0bf72b77d3d4c5267307366f4d60c333f2f0375b2469be885aa1  0049-usb-typec-qcom-pmic-typec-renotify-vbus-once-it-settles.patch
-8be1a722c75652f140177d9f94a0011a8ce145c758768f2dbc09b45f03ebd855e71bd72a53069c6830162e409560242aedd2d2df953b7bb403f688bbb75d4572  0050-drm-msm-fix-shrinker-deadlock.patch
-3df8d48abc73ae66527552f86244614d430edc5d6b422a273deb5d80c097e894d36b707f3f50ddccac98d5095178f173ff1e4fa4a430679da43871c54ae70b9c  0051-drm-msm-fix-vm_bo-use-after-free-in-with_vm_locks.patch
-6c468d635e33d9330134985e09c9f1af3641c830bf0dfb31b64a09d306dbd51bc39cd86238ff3b9dda94c66be887b8e23fea2cdfe23aedaf80ed58a7c21031ec  0052-watchdog-qcom-wdt-msm-pet.patch
-f39fc6721a26735df542f3ef9565fa6c2c53ede6ba44fa80a117dee8c871066d209c93dd2a818f592913f450703de59c0f865b70342ec70796b9099f2322adeb  0053-base-dd-log-probe-start.patch
-d71cfe6657e5d53546e783ab18401d77d2b484409509ce581028f02247c854ae92e390a3dd59e29a6bdd1cb845d234361c2a2e37f1938203e4509920812be806  0054-cmd-db-5g-dictionary.patch
-7d672515bcfd8561d836f2852637e0c2542f6da04c65bf127b0a3558ab5d2089ccaf9080e14f852746059ebd3a1d256d9c1aa65658f29182a9e56fbe49961b31  0055-rpmh-rsc-tcs-reg.patch
-d5ce8dca85305c3628b1e158b92887c3b803292fe99fd890167d9fc0a821ddd8d6bd9f6a6382093f1431408e8e01670a0ae6264f3ee50f13ff7cb3530dc5e055  0056-pinctrl-probe-prints.patch
-2721f32169c5c00620a6e87144fc21c3cf054c9fb19ffa30e7c2f94d872c6b3829526fbea229053d3fe0bc2757a561f1668cca3c38d91228dabd3f62883043ac  0059-media-lc898217xc-retry-cci-timeouts.patch
-bcdbb1a269fe41a4d447493ebebf937faf9c6eb6ebd887b144ca0a76032f506883bd98f5ea76df606f1dbbcd12dcb96946b1b61dea3f0b346d0850fbf7db2abc  0060-drm-msm-dpu-enlarge-frame-event-pool.patch
-d77313695bc384584c2057f1e9fd762ebe62d42d5e69168af20b5cc9f1dc736161b1302b65c6cd9c1d43738d3d03f92d7b2350822e5c042a492ec937ae0917df  0061-input-s6sy761-keep-powered-across-suspend.patch
-888f264a7821e0b274b2d0aad51780c557f142307549275f61d15a700e9ff31103fb483ebc0a5cd1dfb3b61ac1d0c3cbe92e9ebd0ece225a279c8d83d0f46500  0062-net-ath10k-add-snoc-system-suspend-resume.patch
-ec59769b6e06e2339e6d80ec77cef3c85d7e6c39bf5004944573ae0f4e43f1250786acec3cffa91ec1f235484a5a87bc1dab3c9e082e4658193ca901cc9b2add  0063-remoteproc-qcom-q6v5-pas-hold-proxy-power-domains.patch
-6cf34b97370afbf805901e13181b8c221d539159cd9b218709d569d0caca6366b8050f174e901bf1121b7b0f816f2cbd725e34537c629bae3edcdfd366e638a4  0064-net-qrtr-wake-the-system-for-userspace-packets.patch
-df773155cdcdfc6972f06975c057ab3fda792ca6afbc7dc3703324d81d6bbb082b4c5c6002d8fc0872f517e68b52c4656439932a5737669e3c3c4373b46a8d3f  0065-wifi-ath10k-declare-snoc-wakeup-and-reclaim-msa.patch
-f9bb0fa27bd0cfefcd4a13115f5910222990091c90b14df2294e612ea4638e83ce8a2d7f8475d1a97374f2aae75c6055e798453b5260c510817c5ac8a5b47c28  0066-remoteproc-qcom-q6v5-pas-keep-slpi-wakeup-from-aborting-suspend.patch
-8deda28012f5bfeb6e9875d709916c9ebd7c2618f7f66ac98553b93908914593a1ec74c3dd7eba5bae058a7fee1d9fe3c9d346f8cff60f655de64dfdccb1b258  0068-wifi-ath10k-backport-6.18-group-key-and-skb-fixes.patch
-"
+sha512sums=""

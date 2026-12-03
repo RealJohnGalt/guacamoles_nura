@@ -1,0 +1,51 @@
+From f897622e19ec485e4f3e72f50a61bf3e85e49ac4 Mon Sep 17 00:00:00 2001
+From: guacamole bringup <bringup@localhost>
+Date: Thu, 3 Dec 2026 10:11:23 -0500
+Subject: [PATCH 15/15] drm/msm/a6xx: restore GBIF QSB side writes for
+ a640/a650
+
+The 7.3 VBIF/GBIF rework restricted the GBIF_QSB_SIDE0..3 writes to the
+gmuwrapper (a610) path, so a640/a650 stopped programming them.  On
+guacamole (a640) the changed memory-interface behaviour makes the CCU's
+render-target flag-buffer traffic race with userspace freeing the
+buffer: the next submit's CCU invalidate writes the previous render
+target's flag page (RT base - 0x3000) back after its VMA is gone,
+producing a translation fault and, under load, a GPU hang.
+
+Restore the writes for a640/a650 as 6.17 did.
+
+Stress test (Firefox + 2x glmark2 at 675 MHz): without this change,
+2 gpu faults and 46 hangchecks within 90 seconds; with it, 0 faults and
+0 hangchecks over 5 minutes (stock Mesa, clean 7.3.7 tree).
+---
+ drivers/gpu/drm/msm/adreno/a6xx_gpu.c | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
+index 1f04503f7..4fb6bd874 100644
+--- a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
+@@ -1239,8 +1239,18 @@ static int hw_init(struct msm_gpu *gpu)
+ 	/* enable hardware clockgating */
+ 	a6xx_set_hwcg(gpu, true);
+ 
+-	/* For gmuwrapper implementations, do the VBIF/GBIF CX configuration here */
+-	if (adreno_is_a610_family(adreno_gpu)) {
++	/*
++	 * 6.17 programmed the GBIF QSB side registers for a640/a650 as well;
++	 * 7.3 restricted them to the gmuwrapper (a610) path, leaving a640 with
++	 * whatever the bootloader left behind.  The QSB side configuration
++	 * affects the GPU's memory interface behaviour, and on this board the
++	 * missing writes make the CCU's render-target flag-buffer traffic
++	 * race with userspace freeing the buffer (a translation fault at
++	 * RT_base - 0x3000).  Restore the a640/a650 writes.
++	 */
++	if (adreno_is_a610_family(adreno_gpu) ||
++	    adreno_is_a640_family(adreno_gpu) ||
++	    adreno_is_a650_family(adreno_gpu)) {
+ 		gpu_write(gpu, REG_A6XX_GBIF_QSB_SIDE0, 0x00071620);
+ 		gpu_write(gpu, REG_A6XX_GBIF_QSB_SIDE1, 0x00071620);
+ 		gpu_write(gpu, REG_A6XX_GBIF_QSB_SIDE2, 0x00071620);
+-- 
+2.56.1
+
