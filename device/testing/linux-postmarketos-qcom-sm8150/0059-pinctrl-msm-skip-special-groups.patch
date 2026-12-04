@@ -1,0 +1,37 @@
+From 372096565383534ee77925df8e65743a127a2897 Mon Sep 17 00:00:00 2001
+From: guacamole bringup <bringup@localhost>
+Date: Fri, 4 Dec 2026 14:00:07 -0500
+Subject: [PATCH] pinctrl: qcom: msm: skip special groups in the GPIO debugfs
+ dump
+
+The SM8150 UFS reset is a dedicated function group with mux_bit = -1.
+msm_gpio_dbg_show_one() still tried to decode it as a normal TLMM pin
+and oopsed when /sys/kernel/debug/gpio was read.  Bail out for groups
+without a mux bit; the UFS reset remains usable as GPIO 175.
+---
+ drivers/pinctrl/qcom/pinctrl-msm.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/drivers/pinctrl/qcom/pinctrl-msm.c b/drivers/pinctrl/qcom/pinctrl-msm.c
+index 27f06bbc1..0aaefb119 100644
+--- a/drivers/pinctrl/qcom/pinctrl-msm.c
++++ b/drivers/pinctrl/qcom/pinctrl-msm.c
+@@ -684,6 +684,15 @@ static void msm_gpio_dbg_show_one(struct seq_file *s,
+ 		return;
+ 
+ 	g = &pctrl->soc->groups[offset];
++
++	/*
++	 * Some groups (for example the SM8150 UFS reset) use a dedicated
++	 * register block and have no mux/oe/in bits.  Reading them through
++	 * the normal GPIO register helpers is invalid, so skip them.
++	 */
++	if (g->mux_bit < 0)
++		return;
++
+ 	ctl_reg = msm_readl_ctl(pctrl, g);
+ 	io_reg = msm_readl_io(pctrl, g);
+ 
+-- 
+2.56.1
+

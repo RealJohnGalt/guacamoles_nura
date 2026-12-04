@@ -3,7 +3,7 @@ maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
 pkgver=7.3.7
-pkgrel=22
+pkgrel=24
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -49,6 +49,7 @@ source="
 	0017-oneplus-popup-camera.patch
 	0018-leds-qcom-lpg-pwm-triled.patch
 	0019-leds-qcom-lpg-pwm-period.patch
+	0059-pinctrl-msm-skip-special-groups.patch
 "
 builddir="$srcdir/linux-$pkgver"
 
