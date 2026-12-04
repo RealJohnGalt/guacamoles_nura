@@ -5,7 +5,7 @@ maintainer="Robert Mader <robert.mader@collabora.com>"
 pkgname=libcamera
 _pkgver=0.8.0
 pkgver=9999$_pkgver
-pkgrel=7
+pkgrel=8
 pkgdesc="Linux camera framework"
 url="https://libcamera.org/"
 arch="all"
@@ -73,6 +73,7 @@ source="https://gitlab.freedesktop.org/camera/libcamera/-/archive/v$_pkgver/libc
 	0006-libcamera-software-isp-add-contrast-autofocus.patch
 	0007-libcamera-imx471-sensor-delays.patch
 	0008-libcamera-hotdog-agc.patch
+	0009-libcamera-softisp-af-local-scan.patch
 	qcam.desktop
 	$_tuning_files
 	"
@@ -187,6 +188,7 @@ e255545cdc1d3d0e68fd40c504d2c2a24ec9a89de9e26842e05cc6046cf79615be87b0b9f80a3637
 f44b63cbb2d8de6436383ffd999c14652008cb58c0ae16197810b4ae4ba575c0efcc619601fd033b8b5087ff810c1517ce41b229c9d332ac8d35163abf96fb32  0006-libcamera-software-isp-add-contrast-autofocus.patch
 7856185b6177441f1e99d591defbdcff085cd20f2fcc75f169379dc6beb59e033746b2751653484a6cb3ea7d30803f64688f491c81320f2024ce3d8ae9be4a7b  0007-libcamera-imx471-sensor-delays.patch
 5f95e139b4ccbf2a60ea2f654065fe8ca36b9b8e5e49619d10aca5c26a7e395e9dfd8ca34c1c9394388f1ae557246456f47ef1a0833b29516d4f29dac5d6b942  0008-libcamera-hotdog-agc.patch
+06e2a2ea9651b0c8db39eb09c3b6dc2103fefb2d31355f024ac586eccacba12e2c7d582c5853e3dbc2b9ded6ef5045632f674e0aa4e5ff0906e3d0bc82deb2b6  0009-libcamera-softisp-af-local-scan.patch
 22167a4eceb6d1b40b0b7c45fdf116c71684f5340de7f767535cb8e160ad9d2ae0f00cb3d461f73a344520a48a4641cf46226841d78bee06bfbfd2a91337f754  qcam.desktop
 926933ed5aa6bc005471d8ddbbf49afaeb5034ac776c78bcba6655adc05b68be858923aac7887f8a8451a424113ed4d11c78856229a728abf031ebe747684e14  hi846.yaml
 4942edd551dcf51630246f71e600c17760d3574d5d45e5530d6cfeefe2c9ab1a812fbe220f8e89d92e19a499c592b2507c801ca4eb74cd15fcecb60bff5c650b  imx355.yaml

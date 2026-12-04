@@ -1,0 +1,143 @@
+diff -ruN a/include/libcamera/internal/software_isp/swstats_cpu.h b/include/libcamera/internal/software_isp/swstats_cpu.h
+--- a/include/libcamera/internal/software_isp/swstats_cpu.h	2026-12-04 12:29:13.412510599 -0500
++++ b/include/libcamera/internal/software_isp/swstats_cpu.h	2026-12-04 12:29:13.450510998 -0500
+@@ -40,11 +40,11 @@
+ 
+ 	/*
+ 	 * The combination of pipeline + sensor delays means that
+-	 * exposure changes can take up to 3 frames to get applied,
+-	 * Run stats once every 4 frames to ensure any previous
+-	 * exposure changes have been applied.
++	 * exposure changes can take up to 3 frames to get applied.
++	 * Two frames keeps the AF loop responsive while the AGC's
++	 * smoothing absorbs the remaining exposure latency.
+ 	 */
+-	static constexpr uint32_t kStatPerNumFrames = 4;
++	static constexpr uint32_t kStatPerNumFrames = 2;
+ 
+ 	bool isValid() const { return sharedStats_.fd().isValid(); }
+ 
+diff -ruN a/src/ipa/softisp/algorithms/af.cpp b/src/ipa/softisp/algorithms/af.cpp
+--- a/src/ipa/softisp/algorithms/af.cpp	2026-12-04 12:29:13.403510504 -0500
++++ b/src/ipa/softisp/algorithms/af.cpp	2026-12-04 12:29:13.450510998 -0500
+@@ -65,7 +65,7 @@
+ 	const int32_t range = std::max(1, context.configuration.focus.max -
+ 						  context.configuration.focus.min);
+ 	context.configuration.focus.coarseStep = std::max(1, range / 4);
+-	context.configuration.focus.fineStep = std::max(1, range / 20);
++	context.configuration.focus.fineStep = std::max(1, range / 16);
+ 
+ 	auto &af = context.activeState.af;
+ 	af.mode = controls::AfModeContinuous;
+@@ -77,6 +77,8 @@
+ 	af.pendingSamples = 0;
+ 	af.lastExposure = 0;
+ 	af.lastGain = 0.0;
++	af.localScan = false;
++	af.forceFullScan = false;
+ 
+ 	LOG(IPASoftIspAf, Info)
+ 		<< "Focus range " << context.configuration.focus.min << "-"
+@@ -93,21 +95,37 @@
+ 		return;
+ 
+ 	auto &af = context.activeState.af;
++	const auto &focus = context.configuration.focus;
++	bool local = !af.forceFullScan && af.lockedSharpness > 0;
++
+ 	af.pendingScan = false;
+ 	af.scanning = true;
+-	af.fineScan = false;
++	af.localScan = local;
++	af.fineScan = local;
++	af.forceFullScan = false;
+ 	af.state = controls::AfStateScanning;
+-	af.scanStart = context.configuration.focus.min;
+-	af.scanEnd = context.configuration.focus.max;
+-	af.scanStep = context.configuration.focus.coarseStep;
++
++	if (local) {
++		af.scanStart = std::max(focus.min, af.position - 2 * focus.fineStep);
++		af.scanEnd = std::min(focus.max, af.position + 2 * focus.fineStep);
++		af.scanStep = focus.fineStep;
++		af.settleSamples = 0;
++	} else {
++		af.scanStart = focus.min;
++		af.scanEnd = focus.max;
++		af.scanStep = focus.coarseStep;
++		af.settleSamples = 1;
++	}
++
+ 	af.position = af.scanStart;
+ 	af.bestPosition = af.position;
+ 	af.bestSharpness = 0;
+-	af.settleSamples = 1;
+ 	af.lowSharpnessSamples = 0;
+ 	af.pendingSamples = 0;
+ 
+-	LOG(IPASoftIspAf, Debug) << "Starting autofocus scan";
++	LOG(IPASoftIspAf, Debug)
++		<< (local ? "Starting local" : "Starting full")
++		<< " autofocus scan " << af.scanStart << "-" << af.scanEnd;
+ }
+ 
+ void Af::queueRequest(IPAContext &context,
+@@ -123,6 +141,9 @@
+ 	if (const auto mode = requestControls.get(controls::AfMode)) {
+ 		if (*mode != af.mode) {
+ 			af.mode = *mode;
++			af.lockedSharpness = 0;
++			af.localScan = false;
++			af.forceFullScan = false;
+ 			if (af.mode == controls::AfModeContinuous) {
+ 				af.pendingScan = true;
+ 				af.scanning = false;
+@@ -205,7 +226,7 @@
+ 
+ 	if (af.position + af.scanStep <= af.scanEnd) {
+ 		af.position += af.scanStep;
+-		af.settleSamples = 1;
++		af.settleSamples = af.fineScan ? 0 : 1;
+ 		return;
+ 	}
+ 
+@@ -225,6 +246,19 @@
+ 
+ 	af.scanning = false;
+ 	af.position = af.bestPosition;
++
++	if (af.localScan && af.lockedSharpness &&
++	    af.bestSharpness * 100 < af.lockedSharpness * 50) {
++		LOG(IPASoftIspAf, Debug)
++			<< "Local focus scan found no good peak, rescanning";
++		af.localScan = false;
++		af.forceFullScan = true;
++		af.pendingScan = true;
++		af.state = controls::AfStateScanning;
++		return;
++	}
++
++	af.localScan = false;
+ 	af.lockedSharpness = af.bestSharpness;
+ 	af.state = af.bestSharpness ? controls::AfStateFocused
+ 				    : controls::AfStateFailed;
+@@ -270,6 +304,7 @@
+ 			   stats->sharpness * 100 < af.lockedSharpness * 65) {
+ 			if (++af.lowSharpnessSamples >= 3) {
+ 				af.pendingScan = true;
++				af.forceFullScan = false;
+ 				af.state = controls::AfStateScanning;
+ 				af.lowSharpnessSamples = 0;
+ 			}
+diff -ruN a/src/ipa/softisp/ipa_context.h b/src/ipa/softisp/ipa_context.h
+--- a/src/ipa/softisp/ipa_context.h	2026-12-04 12:29:13.408510557 -0500
++++ b/src/ipa/softisp/ipa_context.h	2026-12-04 12:29:13.450510998 -0500
+@@ -103,6 +103,8 @@
+ 		bool scanning;
+ 		bool fineScan;
+ 		bool pendingScan;
++		bool localScan;
++		bool forceFullScan;
+ 	} af;
+ };
+ 
