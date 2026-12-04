@@ -1,0 +1,173 @@
+diff --git a/aperture/src/viewfinder.rs b/aperture/src/viewfinder.rs
+index 7209cb5..5e5ac19 100644
+--- a/aperture/src/viewfinder.rs
++++ b/aperture/src/viewfinder.rs
+@@ -61,6 +61,9 @@ mod imp {
+         pub camera_element: OnceCell<gst::Element>,
+         pub capsfilter: OnceCell<gst::Element>,
+         pub sink_paintable: OnceCell<gst::Element>,
++        pub videoflip: OnceCell<gst::Element>,
++        pub capture_videoflips: RefCell<Vec<gst::Element>>,
++        pub sensor_proxy: RefCell<Option<gio::DBusProxy>>,
+         pub tee: OnceCell<crate::PipelineTee>,
+         pub bus_watch: OnceCell<gst::bus::BusWatchGuard>,
+ 
+@@ -79,6 +82,69 @@ mod imp {
+             self.camerabin.get().unwrap()
+         }
+ 
++        fn apply_orientation(flips: &[gst::Element], orientation: &str) {
++            let direction = match orientation {
++                "left-up" => "90r",
++                "right-up" => "90l",
++                "bottom-up" => "180",
++                _ => "identity",
++            };
++            for flip in flips {
++                flip.set_property_from_str("video-direction", direction);
++            }
++        }
++
++        fn setup_sensor_orientation(&self) {
++            let mut flips = vec![self.videoflip.get().unwrap().clone()];
++            flips.extend(self.capture_videoflips.borrow().iter().cloned());
++
++            let proxy = match gio::DBusProxy::for_bus_sync(
++                gio::BusType::System,
++                gio::DBusProxyFlags::NONE,
++                None,
++                "net.hadess.SensorProxy",
++                "/net/hadess/SensorProxy",
++                "net.hadess.SensorProxy",
++                None::<&gio::Cancellable>,
++            ) {
++                Ok(proxy) => proxy,
++                Err(err) => {
++                    log::debug!("Could not connect to iio-sensor-proxy: {err}");
++                    return;
++                }
++            };
++
++            if let Err(err) = proxy.call_sync(
++                "ClaimAccelerometer",
++                None,
++                gio::DBusCallFlags::NONE,
++                -1,
++                None::<&gio::Cancellable>,
++            ) {
++                log::debug!("Could not claim the accelerometer: {err}");
++            }
++
++            let orientation = proxy
++                .cached_property("AccelerometerOrientation")
++                .and_then(|value| value.get::<String>())
++                .unwrap_or_else(|| "normal".to_string());
++            Self::apply_orientation(&flips, &orientation);
++
++            let flips_for_signal = flips.clone();
++            proxy.connect_g_properties_changed(move |proxy, changed, _| {
++                let changed = glib::VariantDict::new(Some(changed));
++                if changed.contains("AccelerometerOrientation") {
++                    let orientation = proxy
++                        .cached_property("AccelerometerOrientation")
++                        .and_then(|value| value.get::<String>())
++                        .unwrap_or_else(|| "normal".to_string());
++                    Self::apply_orientation(&flips_for_signal, &orientation);
++                }
++            });
++
++            self.sensor_proxy.replace(Some(proxy));
++        }
++
+         pub(crate) fn set_state(&self, state: ViewfinderState) {
+             if state != self.state.replace(state) {
+                 self.obj().notify_state();
+@@ -308,13 +374,51 @@ mod imp {
+                 }
+             };
+ 
+-            tee.add_branch(&sink);
++            let videoflip = gst::ElementFactory::make("videoflip")
++                .property_from_str("video-direction", "identity")
++                .build()
++                .expect("Missing GStreamer Good Plug-ins");
++
++            let sink_bin = gst::Bin::default();
++            sink_bin.add(&videoflip).unwrap();
++            sink_bin.add(&sink).unwrap();
++            videoflip.link(&sink).unwrap();
++            sink_bin
++                .add_pad(
++                    &gst::GhostPad::with_target(&videoflip.static_pad("sink").unwrap()).unwrap(),
++                )
++                .unwrap();
++
++            tee.add_branch(sink_bin.upcast_ref::<gst::Element>());
+             camerabin.set_property("viewfinder-sink", &tee);
++            self.videoflip.set(videoflip).unwrap();
+ 
+             let videoconvert_video = gst::ElementFactory::make("videoconvert")
+                 .build()
+                 .expect("Missing GStreamer Base Plug-ins");
+-            camerabin.set_property("video-filter", &videoconvert_video);
++            let videoflip_video = gst::ElementFactory::make("videoflip")
++                .property_from_str("video-direction", "identity")
++                .build()
++                .expect("Missing GStreamer Good Plug-ins");
++            let video_filter_bin = gst::Bin::default();
++            video_filter_bin.add(&videoconvert_video).unwrap();
++            video_filter_bin.add(&videoflip_video).unwrap();
++            videoconvert_video.link(&videoflip_video).unwrap();
++            video_filter_bin
++                .add_pad(
++                    &gst::GhostPad::with_target(
++                        &videoconvert_video.static_pad("sink").unwrap(),
++                    )
++                    .unwrap(),
++                )
++                .unwrap();
++            video_filter_bin
++                .add_pad(
++                    &gst::GhostPad::with_target(&videoflip_video.static_pad("src").unwrap())
++                        .unwrap(),
++                )
++                .unwrap();
++            camerabin.set_property("video-filter", &video_filter_bin);
+ 
+             let caps_video = gst_video::video_make_raw_caps(&[
+                 gst_video::VideoFormat::I420,
+@@ -326,7 +430,33 @@ mod imp {
+             let videoconvert_image = gst::ElementFactory::make("videoconvert")
+                 .build()
+                 .expect("Missing GStreamer Base Plug-ins");
+-            camerabin.set_property("image-filter", &videoconvert_image);
++            let videoflip_image = gst::ElementFactory::make("videoflip")
++                .property_from_str("video-direction", "identity")
++                .build()
++                .expect("Missing GStreamer Good Plug-ins");
++            let image_filter_bin = gst::Bin::default();
++            image_filter_bin.add(&videoconvert_image).unwrap();
++            image_filter_bin.add(&videoflip_image).unwrap();
++            videoconvert_image.link(&videoflip_image).unwrap();
++            image_filter_bin
++                .add_pad(
++                    &gst::GhostPad::with_target(
++                        &videoconvert_image.static_pad("sink").unwrap(),
++                    )
++                    .unwrap(),
++                )
++                .unwrap();
++            image_filter_bin
++                .add_pad(
++                    &gst::GhostPad::with_target(&videoflip_image.static_pad("src").unwrap())
++                        .unwrap(),
++                )
++                .unwrap();
++            camerabin.set_property("image-filter", &image_filter_bin);
++            self.capture_videoflips
++                .borrow_mut()
++                .extend([videoflip_video, videoflip_image]);
++            self.setup_sensor_orientation();
+ 
+             self.sink_paintable.set(paintablesink).unwrap();
+ 
