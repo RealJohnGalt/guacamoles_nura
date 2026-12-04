@@ -3,7 +3,7 @@ maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
 pkgver=7.3.7
-pkgrel=4
+pkgrel=22
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -46,6 +46,9 @@ source="
 	0014-media-make-the-camera-probes-and-graph-robust.patch
 	0015-drm-msm-a6xx-restore-GBIF-QSB-side-writes-for-a640-a.patch
 	0016-Input-add-the-Awinic-AW8697-LRA-haptic-driver.patch
+	0017-oneplus-popup-camera.patch
+	0018-leds-qcom-lpg-pwm-triled.patch
+	0019-leds-qcom-lpg-pwm-period.patch
 "
 builddir="$srcdir/linux-$pkgver"
 
@@ -95,7 +98,7 @@ package() {
 
 sha512sums="
 059559fee90cab22a85530deb5c336633be7f710691bf242e05082d48820b8e56c9335cf2e0c87dbadf5fd562fd0c0a2aa2f539931129dc4437e53bf56ace0d6  linux-7.3.7.tar.xz
-b58e317d9b749fa5ea1048fc05b1bc38db1471f909094b08ea7045a0f9b9131b3a76771403c8767138280ecd2af447f6c0d43da40e9a28b484cd62415e5d6aa8  config-postmarketos-qcom-sm8150.aarch64
+9f7a4da2aca9fb95a40dde0470de56b9bca52d5ecddb47f38c211667ac4a85e52dac93005e565809c8937bd2efd842aad52965f7d54752ce6d7c3ff7eb26ad06  config-postmarketos-qcom-sm8150.aarch64
 fafedcf41bc1899dc4839a33422b7755e140aaab6542fd275f26086fd4f5eeafe497cf1b19cdd0482e003cf025c9cd6647f41d711027284b2b19079c0c6e91a4  0001-phase1-rebase-the-guacamole-6.17-bring-up-onto-7.3.7.patch
 3a7ac00da1bb94c6fbd2d720ea9b80409ba03757478f40f2a75a7bbdb5b89b7890c26e5d232194742a394e140488fee9a7059cf0980f140230c270b5b16cf39d  0002-phase1-drop-patch-backup-files.patch
 7af2961580cc3e4a0973d77c983d508539b9a62e2e7a53e4f8627a4bf456ad30486360ce30532550af2817912acd93a07a5f1a1a4c7151624a43301ca7ffccac  0003-wip-6.17-qcom-rpmh-regulator-backport-and-APSS-watch.patch
@@ -112,4 +115,7 @@ e778a4faed02720742f81a8e3dfe836113c36dfcba91cc28c178d809d8bce3fc54136deff4763410
 b78c5e84f1b9d9faff4ff2df80ecf7ee776ce7811961b7b6311dfe336ec61a0639b0c012239afa6521f02ea1c9a850db719a1ee5b79c8782f63f6bba380888c9  0014-media-make-the-camera-probes-and-graph-robust.patch
 53bb64fc298a86e4f172e27138ee0e088ee337b8eecc8a565261179d5de48ab2a5902aedef1b3bf53227006fed3f8d04b1fd5f5f0ed7475988570b205afea4fa  0015-drm-msm-a6xx-restore-GBIF-QSB-side-writes-for-a640-a.patch
 8b1d0f801cd6b98004731bafd8b4d2e9e73a40950e1f1105662b7acca6adfec439caf516cf5d0ad69f596710516ae36186a7049b8c48370ec40afd296d487adb  0016-Input-add-the-Awinic-AW8697-LRA-haptic-driver.patch
+ea52f23cfa3b9de65b53af75b7de967c404441ecc4800331a3973436c8bde238be12b5597b700c8d77dc02cafc0ae408b8de64f6483c80e0175dd84abad0fd7b  0017-oneplus-popup-camera.patch
+6900a0b5bc0c447e201d5e403985fe4ff627ade40122d5064800ec6d52d2d9f6cf619913f89a557b1759a9a18277ba080ea0e4cb5f8f2aef49db3f2afb858491  0018-leds-qcom-lpg-pwm-triled.patch
+96835c0eb452d2256a4f741b10884eba060715a7d734433276babdd3812e893c0d5855441f6001826e917439f8ff3814f032cc370ce9ff651a2c49cefdf2ea92  0019-leds-qcom-lpg-pwm-period.patch
 "

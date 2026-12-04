@@ -1,0 +1,20 @@
+diff --git a/drivers/leds/rgb/leds-qcom-lpg.c b/drivers/leds/rgb/leds-qcom-lpg.c
+index d7d6518de..f5533002c 100644
+--- a/drivers/leds/rgb/leds-qcom-lpg.c
++++ b/drivers/leds/rgb/leds-qcom-lpg.c
+@@ -1248,6 +1248,15 @@ static int lpg_pwm_apply(struct pwm_chip *chip, struct pwm_device *pwm,
+ 
+ 	lpg_apply(chan);
+ 
++	/*
++	 * Tri-LED channels gate their output through the TRILED block.  The
++	 * LED brightness path enables it explicitly, but the PWM path used to
++	 * leave it off, so the pin stayed silent even though the LPG ran.
++	 */
++	if (chan->triled_mask)
++		ret = triled_set(lpg, chan->triled_mask,
++				 state->enabled ? chan->triled_mask : 0);
++
+ out_unlock:
+ 	mutex_unlock(&lpg->lock);
+ 

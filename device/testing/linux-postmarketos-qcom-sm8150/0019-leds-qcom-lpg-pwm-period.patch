@@ -1,0 +1,144 @@
+diff --git a/drivers/leds/rgb/leds-qcom-lpg.c b/drivers/leds/rgb/leds-qcom-lpg.c
+index f5533002c..fa38f74e3 100644
+--- a/drivers/leds/rgb/leds-qcom-lpg.c
++++ b/drivers/leds/rgb/leds-qcom-lpg.c
+@@ -425,8 +425,8 @@ static int lpg_calc_freq(struct lpg_channel *chan, uint64_t period)
+ 	unsigned int div, best_div = 0;
+ 	unsigned int m, best_m = 0;
+ 	unsigned int resolution;
+-	unsigned int error;
+-	unsigned int best_err = UINT_MAX;
++	u64 error;
++	u64 best_err = ~0ULL;
+ 	u64 max_period, min_period;
+ 	u64 best_period = 0;
+ 	u64 max_res;
+@@ -445,8 +445,9 @@ static int lpg_calc_freq(struct lpg_channel *chan, uint64_t period)
+ 	 *
+ 	 * This allows for periods between 3uS and 384s for PWM channels and periods between
+ 	 * 3uS and 24576s for high resolution PWMs.
+-	 * The PWM framework wants a period of equal or lower length than requested,
+-	 * reject anything below minimum period.
++	 * The PWM framework wants a period close to the requested one; pick the
++	 * closest supported value (slightly above or below), and reject anything
++	 * below the minimum period.
+ 	 */
+ 
+ 	if (chan->subtype == LPG_SUBTYPE_HI_RES_PWM) {
+@@ -459,7 +460,13 @@ static int lpg_calc_freq(struct lpg_channel *chan, uint64_t period)
+ 		clk_rate_arr = lpg_clk_rates;
+ 		clk_len = ARRAY_SIZE(lpg_clk_rates);
+ 		pwm_resolution_arr = lpg_pwm_resolution;
+-		pwm_resolution_count = ARRAY_SIZE(lpg_pwm_resolution);
++		/*
++		 * The LPG/LPG-lite blocks have a fixed 6-bit resolution; only
++		 * the PWM subtype exposes the 9-bit selector.  Mixing them
++		 * makes the computed duty disagree with the hardware.
++		 */
++		pwm_resolution_count = chan->subtype == LPG_SUBTYPE_PWM
++			? ARRAY_SIZE(lpg_pwm_resolution) : 1;
+ 		max_res = LPG_RESOLUTION_9BIT;
+ 	}
+ 
+@@ -491,7 +498,6 @@ static int lpg_calc_freq(struct lpg_channel *chan, uint64_t period)
+ 			for (div = 0; div < ARRAY_SIZE(lpg_pre_divs); div++) {
+ 				u64 denominator = (u64)NSEC_PER_SEC * lpg_pre_divs[div] *
+ 						  resolution;
+-				u64 actual;
+ 				u64 ratio;
+ 
+ 				if (numerator < denominator)
+@@ -499,19 +505,35 @@ static int lpg_calc_freq(struct lpg_channel *chan, uint64_t period)
+ 
+ 				ratio = div64_u64(numerator, denominator);
+ 				m = ilog2(ratio);
+-				if (m > LPG_MAX_M)
+-					m = LPG_MAX_M;
+-
+-				actual = DIV_ROUND_UP_ULL(denominator * (1 << m),
+-							  clk_rate_arr[clk_sel]);
+-				error = period - actual;
+-				if (error < best_err) {
+-					best_err = error;
+-					best_div = div;
+-					best_m = m;
+-					best_clk = clk_sel;
+-					best_period = actual;
+-					best_pwm_resolution_sel = i;
++
++				/*
++				 * Try both the floor and the next M value and keep the
++				 * closest period.  Rounding only down can select a
++				 * period shorter than the requested duty, which then
++				 * clamps to a 100% duty and produces no edges (the
++				 * PM8150L tri-LED PWM at 9.6 kHz is one example).
++				 */
++				for (unsigned int extra = 0; extra <= 1; extra++) {
++					unsigned int next_m = m + extra;
++					u64 next_actual;
++
++					if (next_m > LPG_MAX_M)
++						continue;
++
++					next_actual = DIV_ROUND_UP_ULL(
++						denominator * (1 << next_m),
++						clk_rate_arr[clk_sel]);
++					error = next_actual > period
++						? next_actual - period
++						: period - next_actual;
++					if (error < best_err) {
++						best_err = error;
++						best_div = div;
++						best_m = next_m;
++						best_clk = clk_sel;
++						best_period = next_actual;
++						best_pwm_resolution_sel = i;
++					}
+ 				}
+ 			}
+ 		}
+@@ -557,7 +579,11 @@ static void lpg_apply_freq(struct lpg_channel *chan)
+ 	/* Specify resolution, based on the subtype of the channel */
+ 	switch (chan->subtype) {
+ 	case LPG_SUBTYPE_LPG:
+-		val |= GENMASK(5, 4);
++		/*
++		 * The stock qcom,pwm-lpg driver sets only the LPG size bit
++		 * (BIT(4)); BIT(5) is not part of the PM8150L size field.
++		 */
++		val |= BIT(4);
+ 		break;
+ 	case LPG_SUBTYPE_PWM:
+ 		val |= FIELD_PREP(PWM_SIZE_SELECT_MASK, chan->pwm_resolution_sel);
+@@ -703,7 +729,12 @@ static void lpg_apply_control(struct lpg_channel *chan)
+ 	unsigned int ctrl;
+ 	struct lpg *lpg = chan->lpg;
+ 
+-	ctrl = LPG_ENABLE_CONTROL_BUFFER_TRISTATE;
++	/*
++	 * The stock qcom,pwm-lpg driver never tristates an enabled channel;
++	 * setting BUFFER_TRISTATE leaves the PWM registers running but the
++	 * output pin high-Z.  Only tristate a disabled channel.
++	 */
++	ctrl = chan->enabled ? 0 : LPG_ENABLE_CONTROL_BUFFER_TRISTATE;
+ 
+ 	if (chan->enabled)
+ 		ctrl |= LPG_ENABLE_CONTROL_OUTPUT;
+@@ -1288,6 +1319,9 @@ static int lpg_pwm_get_state(struct pwm_chip *chip, struct pwm_device *pwm,
+ 
+ 		refclk = lpg_clk_rates_hi_res[clk_idx];
+ 		resolution = lpg_pwm_resolution_hi_res[FIELD_GET(PWM_SIZE_HI_RES_MASK, val)];
++	} else if (chan->subtype == LPG_SUBTYPE_LPG) {
++		refclk = lpg_clk_rates[FIELD_GET(PWM_CLK_SELECT_MASK, val)];
++		resolution = lpg_pwm_resolution[0];
+ 	} else {
+ 		refclk = lpg_clk_rates[FIELD_GET(PWM_CLK_SELECT_MASK, val)];
+ 		resolution = lpg_pwm_resolution[FIELD_GET(PWM_SIZE_SELECT_MASK, val)];
+@@ -1794,6 +1828,7 @@ static const struct lpg_data pm8150l_lpg_data = {
+ 	.lut_size = 48,
+ 
+ 	.triled_base = 0xd000,
++	.triled_has_atc_ctl = true,
+ 
+ 	.num_channels = 5,
+ 	.channels = (const struct lpg_channel_data[]) {
