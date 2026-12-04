@@ -965,7 +965,7 @@
 		compatible = "oneplus,guacamole-popup-motor", "oneplus,hotdog-popup-motor";
 		oneplus,gpio-stepping;
 		#power-domain-cells = <0x00>;
-		boost-enable-gpios = <&pm8150b_gpios 0x0c 0x01>;
+		boost-enable-gpios = <&pm8150b_gpios 0x0c 0x00>;
 		direction-gpios = <&pm8150l_gpios 0x0b 0x00>;
 		mode1-gpios = <&pm8150l_gpios 0x08 0x00>;
 		sleep-gpios = <&pm8150_gpios 0x0a 0x00>;
@@ -5057,7 +5057,7 @@
 						pins = "gpio12";
 						function = "normal";
 						power-source = <0x00>;
-						output-low;
+						output-high;
 						input-disable;
 					};
 				};
