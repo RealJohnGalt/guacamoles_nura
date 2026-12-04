@@ -1,0 +1,489 @@
+diff -ruN lc-base/src/ipa/softisp/algorithms/af.cpp lc-af/src/ipa/softisp/algorithms/af.cpp
+--- lc-base/src/ipa/softisp/algorithms/af.cpp	2026-12-03 17:40:47.771201102 -0500
++++ lc-af/src/ipa/softisp/algorithms/af.cpp	2026-12-03 18:43:48.870271768 -0500
+@@ -27,10 +27,8 @@
+ 
+ namespace ipa::softisp::algorithms {
+ 
+-/* Consecutive stats frames without an exposure change before a scan starts. */
+-static constexpr unsigned int kAeStableSamples = 3;
+-/* Start the scan anyway after this many stats frames with a pending scan. */
+-static constexpr unsigned int kAeSettleTimeoutSamples = 12;
++/* Start the scan as soon as the AGC has produced one valid frame. */
++static constexpr unsigned int kAeValidSamples = 1;
+ /* Stats frames to hold a lock before continuous mode may rescan. */
+ static constexpr unsigned int kContinuousMonitorDelaySamples = 15;
+ 
+@@ -260,14 +258,9 @@
+ 		return;
+ 
+ 	if (stats->valid) {
+-		trackExposure(context, frameContext);
+-
+-		if (af.pendingScan) {
+-			af.pendingSamples++;
+-			if (af.aeStableSamples >= kAeStableSamples ||
+-			    af.pendingSamples >= kAeSettleTimeoutSamples)
+-				startScan(context);
+-		}
++		if (af.pendingScan &&
++		    context.activeState.agc.validSamples >= kAeValidSamples)
++			startScan(context);
+ 
+ 		if (af.scanning) {
+ 			processScan(context, stats->sharpness);
+diff -ruN lc-base/src/ipa/softisp/algorithms/agc.cpp lc-af/src/ipa/softisp/algorithms/agc.cpp
+--- lc-base/src/ipa/softisp/algorithms/agc.cpp	2026-11-01 02:25:30.000000000 -0500
++++ lc-af/src/ipa/softisp/algorithms/agc.cpp	2026-12-03 18:45:40.567484119 -0500
+@@ -7,9 +7,13 @@
+ 
+ #include "agc.h"
+ 
++#include <algorithm>
++#include <cmath>
++#include <stdint.h>
++
+ #include <libcamera/base/log.h>
+ 
+-#include <libipa/histogram.h>
++#include "control_ids.h"
+ 
+ namespace libcamera {
+ 
+@@ -17,96 +21,224 @@
+ 
+ namespace ipa::softisp::algorithms {
+ 
+-namespace {
++/*
++ * The number of bins to use for the optimal exposure calculations.
++ */
++static constexpr unsigned int kExposureBinsCount = 5;
++
++/*
++ * The exposure is optimal when the mean sample value of the histogram is
++ * in the middle of the range.
++ */
++static constexpr float kExposureOptimal = kExposureBinsCount / 2.0;
++
++/*
++ * This implements the hysteresis for the exposure adjustment.
++ * It is small enough to have the exposure close to the optimal, and is big
++ * enough to prevent the exposure from wobbling around the optimal value.
++ */
++static constexpr float kExposureSatisfactory = 0.2;
++
++/*
++ * Proportional gain for exposure/gain adjustment. Maps the MSV error to a
++ * multiplicative correction factor:
++ *
++ *   factor = 1.0 + kExpProportionalGain * error
++ *
++ * With kExpProportionalGain = 0.20:
++ *   - max error ~2.5 -> bounded factor 1.40
++ *   - error 1.0      -> factor 1.20
++ *   - error 0.3      -> factor 1.06
++ *
++ * This replaces the fixed 10% bang-bang step with a proportional correction
++ * that converges smoothly and avoids overshooting near the target.
++ */
++static constexpr float kExpProportionalGain = 0.20;
++
++/*
++ * Maximum multiplicative step per AGC update, to bound the correction when
++ * the scene changes dramatically.
++ */
++static constexpr float kExpMaxStep = 0.40;
+ 
+-class AgcTraits : public AgcMeanLuminance::Traits
+-{
+-public:
+-	AgcTraits(const Histogram &yHist)
+-		: yHist_(yHist)
+-	{
+-	}
+-
+-	double estimateLuminance(double gain) const override
+-	{
+-		/*
+-		 * \todo Improve by asking the weight of saturating and
+-		 * non-saturating bins directly from the histogram.
+-		 */
+-		double sum = 0;
+-
+-		for (size_t i = 0; i < yHist_.bins(); i++)
+-			sum += std::min<double>(yHist_.bins(), i * gain) * yHist_[i];
+-
+-		return sum / yHist_.total() / yHist_.bins();
+-	}
++/* Sensor exposure and gain controls can take up to three frames to apply. */
++static constexpr unsigned int kAgcUpdateInterval = 2;
+ 
+-private:
+-	const Histogram &yHist_;
+-};
+-
+-} /* namespace */
+-
+-int Agc::init(IPAContext &context, const ValueNode &tuningData)
++Agc::Agc()
+ {
+-	return agc_.init(tuningData, context.camHelper.get(), {
+-		.sensorInfo = context.sensorInfo,
+-		.sensorControls = context.sensorControls,
+-		.ctrlMap = context.ctrlMap,
+-	});
+ }
+ 
+-int Agc::configure(IPAContext &context, [[maybe_unused]] const IPAConfigInfo &configInfo)
++bool Agc::updateExposure(IPAContext &context, IPAFrameContext &frameContext,
++			 double exposureMSV)
+ {
+-	return agc_.configure(context.configuration.agc, context.activeState.agc, {
+-		.sensorInfo = context.sensorInfo,
+-		.sensorControls = context.sensorControls,
+-		.ctrlMap = context.ctrlMap,
+-	});
+-}
++	/*
++	 * Advance from the last requested values. The values reported in this frame
++	 * can lag by several frames; using them as the next starting point can keep
++	 * requesting the same quantized gain forever on integer-gain sensors.
++	 */
++	int32_t exposure = context.activeState.agc.exposure;
++	double again = context.activeState.agc.again;
++	const int32_t oldExposure = exposure;
++	const double oldAgain = again;
++
++	double error = kExposureOptimal - exposureMSV;
++
++	if (std::abs(error) <= kExposureSatisfactory)
++		return false;
++
++	/*
++	 * Compute a proportional correction factor. The sign of the error
++	 * determines the direction: positive error means too dark (increase),
++	 * negative means too bright (decrease).
++	 */
++	float step = std::clamp(static_cast<float>(error) * kExpProportionalGain,
++				-kExpMaxStep, kExpMaxStep);
++	float factor = 1.0f + step;
++
++	if (factor > 1.0f) {
++		/* Scene too dark: increase exposure first, then gain. */
++		if (exposure < context.configuration.agc.exposureMax) {
++			int32_t next = static_cast<int32_t>(exposure * factor);
++			exposure = std::max(next, exposure + 1);
++		} else {
++			double next = again * factor;
++			if (next - again < context.configuration.agc.againMinStep)
++				again += context.configuration.agc.againMinStep;
++			else
++				again = next;
++		}
++	} else {
++		/* Scene too bright: decrease gain first, then exposure. */
++		if (again > context.configuration.agc.again10) {
++			double next = again * factor;
++			if (again - next < context.configuration.agc.againMinStep)
++				again -= context.configuration.agc.againMinStep;
++			else
++				again = next;
++		} else {
++			int32_t next = static_cast<int32_t>(exposure * factor);
++			exposure = std::min(next, exposure - 1);
++		}
++	}
+ 
+-void Agc::queueRequest(IPAContext &context, [[maybe_unused]] const uint32_t frame,
+-		       IPAFrameContext &frameContext, const ControlList &controls)
+-{
+-	agc_.queueRequest(context.configuration.agc, context.activeState.agc, frameContext.agc, controls);
+-}
++	exposure = std::clamp(exposure, context.configuration.agc.exposureMin,
++			      context.configuration.agc.exposureMax);
++	again = std::clamp(again, context.configuration.agc.againMin,
++			   context.configuration.agc.againMax);
++
++	context.activeState.agc.exposure = exposure;
++	context.activeState.agc.again = again;
++	frameContext.sensor.exposure = exposure;
++	frameContext.sensor.gain = again;
++	frameContext.agc.exposure = exposure;
++	frameContext.agc.gain = again;
++
++	LOG(IPASoftIspExposure, Debug)
++		<< "exposureMSV " << exposureMSV
++		<< " error " << error << " factor " << factor
++		<< " exp " << exposure << " again " << again;
+ 
+-void Agc::prepare(IPAContext &context, [[maybe_unused]] const uint32_t frame,
+-		  IPAFrameContext &frameContext, [[maybe_unused]] DebayerParams *params)
+-{
+-	agc_.prepare(context.activeState.agc, frameContext.agc);
++	return exposure != oldExposure || again != oldAgain;
+ }
+ 
+ void Agc::process(IPAContext &context,
+-		  [[maybe_unused]] const uint32_t frame,
++		  const uint32_t frame,
+ 		  IPAFrameContext &frameContext,
+ 		  const SwIspStats *stats,
+ 		  ControlList &metadata)
+ {
+-	if (stats->valid) {
+-		/* \todo The histogram should come already adjusted. */
+-		auto histogram = stats->yHistogram;
+-
+-		const unsigned int blackLevelHistIdx =
+-			context.activeState.blc.level * histogram.size() / 256;
+-		for (unsigned int i = 0; i < blackLevelHistIdx; i++)
+-			histogram[blackLevelHistIdx] += histogram[i];
+-
+-		Histogram yHist({ histogram.begin() + blackLevelHistIdx, histogram.end() });
+-
+-		agc_.process(context.configuration.agc, context.activeState.agc, frameContext.agc, {{
+-			.traits = AgcTraits(yHist),
+-			.yHist = yHist,
+-			.exposure = frameContext.sensor.exposure,
+-			.gain = frameContext.sensor.gain,
+-		}}, metadata);
+-	} else {
+-		agc_.process(context.configuration.agc, context.activeState.agc, frameContext.agc, {}, metadata);
++	utils::Duration exposureTime =
++		context.configuration.agc.lineDuration * frameContext.sensor.exposure;
++	metadata.set(controls::ExposureTime, exposureTime.get<std::micro>());
++	metadata.set(controls::AnalogueGain, frameContext.sensor.gain);
++
++	if (!context.activeState.agc.valid) {
++		/*
++		 * Init active-state from sensor values in case updateExposure()
++		 * does not run for the first frame.
++		 */
++		context.activeState.agc.exposure = frameContext.sensor.exposure;
++		context.activeState.agc.again = frameContext.sensor.gain;
++		context.activeState.agc.stableSamples = 0;
++		context.activeState.agc.validSamples = 0;
++		context.activeState.agc.valid = true;
+ 	}
++
++	if (!stats->valid) {
++		/*
++		 * Use the new exposure and gain values calculated the last time
++		 * there were valid stats.
++		 */
++		frameContext.sensor.exposure = context.activeState.agc.exposure;
++		frameContext.sensor.gain = context.activeState.agc.again;
++		frameContext.agc.exposure = context.activeState.agc.exposure;
++		frameContext.agc.gain = context.activeState.agc.again;
++		return;
++	}
++
++	/*
++	 * Keep publishing fresh statistics for AWB and AF every frame, while
++	 * avoiding a second AGC request before the previous sensor controls have
++	 * traversed the delayed-control pipeline.
++	 */
++	if (frame % kAgcUpdateInterval) {
++		frameContext.sensor.exposure = context.activeState.agc.exposure;
++		frameContext.sensor.gain = context.activeState.agc.again;
++		frameContext.agc.exposure = context.activeState.agc.exposure;
++		frameContext.agc.gain = context.activeState.agc.again;
++		return;
++	}
++
++	/*
++	 * Calculate Mean Sample Value (MSV) according to formula from:
++	 * https://www.araa.asn.au/acra/acra2007/papers/paper84final.pdf
++	 */
++	const auto &histogram = stats->yHistogram;
++	const unsigned int blackLevelHistIdx =
++		context.activeState.blc.level / (256 / SwIspStats::kYHistogramSize);
++	const unsigned int histogramSize =
++		SwIspStats::kYHistogramSize - blackLevelHistIdx;
++	const unsigned int yHistValsPerBin = histogramSize / kExposureBinsCount;
++	const unsigned int yHistValsPerBinMod =
++		histogramSize / (histogramSize % kExposureBinsCount + 1);
++	int exposureBins[kExposureBinsCount] = {};
++	unsigned int denom = 0;
++	unsigned int num = 0;
++
++	if (yHistValsPerBin == 0) {
++		LOG(IPASoftIspExposure, Debug)
++			<< "Not adjusting exposure due to insufficient histogram data";
++		return;
++	}
++
++	for (unsigned int i = 0; i < histogramSize; i++) {
++		unsigned int idx = (i - (i / yHistValsPerBinMod)) / yHistValsPerBin;
++		exposureBins[idx] += histogram[blackLevelHistIdx + i];
++	}
++
++	for (unsigned int i = 0; i < kExposureBinsCount; i++) {
++		LOG(IPASoftIspExposure, Debug) << i << ": " << exposureBins[i];
++		denom += exposureBins[i];
++		num += exposureBins[i] * (i + 1);
++	}
++
++	float exposureMSV = (denom == 0 ? 0 : static_cast<float>(num) / denom);
++	context.activeState.agc.validSamples = std::min(
++		context.activeState.agc.validSamples + 1, 100U);
++	const bool adjusted = updateExposure(context, frameContext, exposureMSV);
++	if (adjusted)
++		context.activeState.agc.stableSamples = 0;
++	else
++		context.activeState.agc.stableSamples = std::min(
++			context.activeState.agc.stableSamples + 1, 100U);
++
++	LOG(IPASoftIspExposure, Debug)
++		<< "AE stable samples " << context.activeState.agc.stableSamples
++		<< " (adjusted " << adjusted << ")";
+ }
+ 
+ REGISTER_IPA_ALGORITHM(Agc, "Agc")
+ 
+-} /* namespace ipa::softisp::algorithms */
++} /* namespace ipa::soft::algorithms */
+ 
+ } /* namespace libcamera */
+diff -ruN lc-base/src/ipa/softisp/algorithms/agc.h lc-af/src/ipa/softisp/algorithms/agc.h
+--- lc-base/src/ipa/softisp/algorithms/agc.h	2026-11-01 02:25:30.000000000 -0500
++++ lc-af/src/ipa/softisp/algorithms/agc.h	2026-12-03 18:43:48.870109427 -0500
+@@ -7,8 +7,6 @@
+ 
+ #pragma once
+ 
+-#include <libipa/agc.h>
+-
+ #include "algorithm.h"
+ 
+ namespace libcamera {
+@@ -18,15 +16,8 @@
+ class Agc : public Algorithm
+ {
+ public:
+-	int init(IPAContext &context, const ValueNode &tuningData) override;
+-
+-	int configure(IPAContext &context, const IPAConfigInfo &configInfo) override;
+-
+-	void queueRequest(IPAContext &context, const uint32_t frame,
+-			  IPAFrameContext &frameContext, const ControlList &controls) override;
+-
+-	void prepare(IPAContext &context, const uint32_t frame,
+-		     IPAFrameContext &frameContext, DebayerParams *params) override;
++	Agc();
++	~Agc() = default;
+ 
+ 	void process(IPAContext &context, const uint32_t frame,
+ 		     IPAFrameContext &frameContext,
+@@ -34,7 +25,8 @@
+ 		     ControlList &metadata) override;
+ 
+ private:
+-	AgcAlgorithm agc_;
++	bool updateExposure(IPAContext &context, IPAFrameContext &frameContext,
++			    double exposureMSV);
+ };
+ 
+ } /* namespace ipa::softisp::algorithms */
+diff -ruN lc-base/src/ipa/softisp/ipa_context.h lc-af/src/ipa/softisp/ipa_context.h
+--- lc-base/src/ipa/softisp/ipa_context.h	2026-12-03 17:40:47.771277973 -0500
++++ lc-af/src/ipa/softisp/ipa_context.h	2026-12-03 18:43:48.870076537 -0500
+@@ -30,8 +30,26 @@
+ 
+ namespace ipa::softisp {
+ 
++struct AgcSession {
++	int32_t exposureMin;
++	int32_t exposureMax;
++	double againMin;
++	double againMax;
++	double again10;
++	double againMinStep;
++	utils::Duration lineDuration;
++};
++
++struct AgcActiveState {
++	int32_t exposure;
++	double again;
++	unsigned int stableSamples;
++	unsigned int validSamples;
++	bool valid;
++};
++
+ struct IPASessionConfiguration {
+-	ipa::agc::Session agc;
++	AgcSession agc;
+ 	struct {
+ 		std::optional<uint8_t> level;
+ 	} black;
+@@ -47,7 +65,7 @@
+ struct IPAActiveState {
+ 	ipa::awb::ActiveState awb;
+ 	ipa::ccm::ActiveState ccm;
+-	ipa::agc::ActiveState agc;
++	AgcActiveState agc;
+ 
+ 	struct {
+ 		uint8_t level;
+diff -ruN lc-base/src/ipa/softisp/softisp.cpp lc-af/src/ipa/softisp/softisp.cpp
+--- lc-base/src/ipa/softisp/softisp.cpp	2026-12-03 17:40:47.771301214 -0500
++++ lc-af/src/ipa/softisp/softisp.cpp	2026-12-03 18:43:48.870226218 -0500
+@@ -5,7 +5,9 @@
+  * Software ISP Image Processing Algorithm module
+  */
+ 
++#include <algorithm>
+ #include <chrono>
++#include <cmath>
+ #include <stdint.h>
+ #include <sys/mman.h>
+ 
+@@ -217,6 +219,47 @@
+ 	context_.activeState = {};
+ 	context_.frameContexts.clear();
+ 
++	/*
++	 * The software ISP AGC works directly on the sensor exposure and gain
++	 * controls, not on the libipa AGC helpers.  Set up the ranges used by
++	 * the proportional exposure loop.
++	 */
++	const ControlInfo &exposureInfo =
++		configInfo.sensorControls.find(V4L2_CID_EXPOSURE)->second;
++	const ControlInfo &gainInfo =
++		configInfo.sensorControls.find(V4L2_CID_ANALOGUE_GAIN)->second;
++
++	context_.configuration.agc.lineDuration =
++		context_.sensorInfo.minLineLength * 1.0s / context_.sensorInfo.pixelRate;
++	context_.configuration.agc.exposureMin = exposureInfo.min().get<int32_t>();
++	context_.configuration.agc.exposureMax = exposureInfo.max().get<int32_t>();
++	if (!context_.configuration.agc.exposureMin)
++		context_.configuration.agc.exposureMin = 1;
++
++	const int32_t againMin = gainInfo.min().get<int32_t>();
++	const int32_t againMax = gainInfo.max().get<int32_t>();
++	const int32_t againDef = gainInfo.def().get<int32_t>();
++
++	if (context_.camHelper) {
++		context_.configuration.agc.againMin = context_.camHelper->gain(againMin);
++		context_.configuration.agc.againMax = context_.camHelper->gain(againMax);
++		context_.configuration.agc.again10 =
++			std::max(context_.configuration.agc.againMin, 1.0);
++		const double nominalStep =
++			(againMax - againMin) / 100.0;
++		const double sensorStep = againMin < againMax
++			? std::abs(context_.camHelper->gain(againMin + 1) -
++				   context_.configuration.agc.againMin)
++			: 0.0;
++		context_.configuration.agc.againMinStep =
++			std::max(nominalStep, sensorStep);
++	} else {
++		context_.configuration.agc.againMin = againMin;
++		context_.configuration.agc.againMax = againMax;
++		context_.configuration.agc.again10 = againDef;
++		context_.configuration.agc.againMinStep = 1.0;
++	}
++
+ 	for (const auto &algo : algorithms()) {
+ 		int ret = algo->configure(context_, configInfo);
+ 		if (ret)

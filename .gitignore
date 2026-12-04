@@ -60,3 +60,7 @@ Module.symvers
 
 # Personal experiments outside the project scope
 fetch_arm64_steam.py
+
+# Crash dumps and boot extraction artifacts
+memory/
+out/

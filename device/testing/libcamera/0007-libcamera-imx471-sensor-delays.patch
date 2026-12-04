@@ -1,0 +1,16 @@
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -310,7 +310,12 @@
+ 				{ controls::draft::TestPatternModeColorBarsFadeToGray, 3 },
+ 				{ controls::draft::TestPatternModePn9, 4 },
+ 			},
+-			.sensorDelays = { },
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
+ 		} },
+ 		{ "imx477", {
+ 			.unitCellSize = { 1550, 1550 },
