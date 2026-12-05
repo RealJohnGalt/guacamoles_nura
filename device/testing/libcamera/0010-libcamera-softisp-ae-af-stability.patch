@@ -1,0 +1,363 @@
+--- a/src/ipa/softisp/algorithms/agc.cpp
++++ b/src/ipa/softisp/algorithms/agc.cpp
+@@ -37,7 +37,7 @@
+  * It is small enough to have the exposure close to the optimal, and is big
+  * enough to prevent the exposure from wobbling around the optimal value.
+  */
+-static constexpr float kExposureSatisfactory = 0.2;
++static constexpr float kExposureSatisfactory = 0.15;
+ 
+ /*
+  * Proportional gain for exposure/gain adjustment. Maps the MSV error to a
+@@ -53,16 +53,16 @@
+  * This replaces the fixed 10% bang-bang step with a proportional correction
+  * that converges smoothly and avoids overshooting near the target.
+  */
+-static constexpr float kExpProportionalGain = 0.20;
++static constexpr float kExpProportionalGain = 0.12;
+ 
+ /*
+  * Maximum multiplicative step per AGC update, to bound the correction when
+  * the scene changes dramatically.
+  */
+-static constexpr float kExpMaxStep = 0.40;
++static constexpr float kExpMaxStep = 0.20;
+ 
+-/* Sensor exposure and gain controls can take up to three frames to apply. */
+-static constexpr unsigned int kAgcUpdateInterval = 2;
++/* The applied controls from DelayedControls are the feedback basis. */
++static constexpr unsigned int kAgcUpdateInterval = 1;
+ 
+ Agc::Agc()
+ {
+@@ -72,12 +72,13 @@
+ 			 double exposureMSV)
+ {
+ 	/*
+-	 * Advance from the last requested values. The values reported in this frame
+-	 * can lag by several frames; using them as the next starting point can keep
+-	 * requesting the same quantized gain forever on integer-gain sensors.
++	 * Base the correction on the exposure and gain that were actually
++	 * applied to this statistics frame (processStats() extracts them from
++	 * DelayedControls).  Using the last requested values here closes the
++	 * loop with the wrong delay and makes the controller overshoot.
+ 	 */
+-	int32_t exposure = context.activeState.agc.exposure;
+-	double again = context.activeState.agc.again;
++	int32_t exposure = frameContext.sensor.exposure;
++	double again = frameContext.sensor.gain;
+ 	const int32_t oldExposure = exposure;
+ 	const double oldAgain = again;
+ 
+@@ -108,16 +109,16 @@
+ 				again = next;
+ 		}
+ 	} else {
+-		/* Scene too bright: decrease gain first, then exposure. */
+-		if (again > context.configuration.agc.again10) {
++		/* Scene too bright: shorten exposure first, then gain. */
++		if (exposure > context.configuration.agc.exposureMin) {
++			int32_t next = static_cast<int32_t>(exposure * factor);
++			exposure = std::min(next, exposure - 1);
++		} else {
+ 			double next = again * factor;
+ 			if (again - next < context.configuration.agc.againMinStep)
+ 				again -= context.configuration.agc.againMinStep;
+ 			else
+ 				again = next;
+-		} else {
+-			int32_t next = static_cast<int32_t>(exposure * factor);
+-			exposure = std::min(next, exposure - 1);
+ 		}
+ 	}
+ 
+@@ -136,7 +137,8 @@
+ 	LOG(IPASoftIspExposure, Debug)
+ 		<< "exposureMSV " << exposureMSV
+ 		<< " error " << error << " factor " << factor
+-		<< " exp " << exposure << " again " << again;
++		<< " applied " << oldExposure << "/" << oldAgain
++		<< " request " << exposure << "/" << again;
+ 
+ 	return exposure != oldExposure || again != oldAgain;
+ }
+@@ -177,6 +179,19 @@
+ 	}
+ 
+ 	/*
++	 * Hold exposure and gain while the AF scan moves the lens.  Changing
++	 * them mid-scan changes the sharpness metric at every position and
++	 * makes the contrast curve unusable.
++	 */
++	if (context.activeState.af.scanning) {
++		context.activeState.agc.exposure = frameContext.sensor.exposure;
++		context.activeState.agc.again = frameContext.sensor.gain;
++		frameContext.agc.exposure = frameContext.sensor.exposure;
++		frameContext.agc.gain = frameContext.sensor.gain;
++		return;
++	}
++
++	/*
+ 	 * Keep publishing fresh statistics for AWB and AF every frame, while
+ 	 * avoiding a second AGC request before the previous sensor controls have
+ 	 * traversed the delayed-control pipeline.
+@@ -198,31 +213,40 @@
+ 		context.activeState.blc.level / (256 / SwIspStats::kYHistogramSize);
+ 	const unsigned int histogramSize =
+ 		SwIspStats::kYHistogramSize - blackLevelHistIdx;
+-	const unsigned int yHistValsPerBin = histogramSize / kExposureBinsCount;
+-	const unsigned int yHistValsPerBinMod =
+-		histogramSize / (histogramSize % kExposureBinsCount + 1);
+-	int exposureBins[kExposureBinsCount] = {};
+-	unsigned int denom = 0;
+-	unsigned int num = 0;
++	uint64_t total = 0;
++	uint64_t cumulative = 0;
++	unsigned int medianIdx = blackLevelHistIdx;
+ 
+-	if (yHistValsPerBin == 0) {
++	if (!histogramSize) {
+ 		LOG(IPASoftIspExposure, Debug)
+-			<< "Not adjusting exposure due to insufficient histogram data";
++			<< "Not adjusting exposure due to empty histogram";
+ 		return;
+ 	}
+ 
+-	for (unsigned int i = 0; i < histogramSize; i++) {
+-		unsigned int idx = (i - (i / yHistValsPerBinMod)) / yHistValsPerBin;
+-		exposureBins[idx] += histogram[blackLevelHistIdx + i];
++	for (unsigned int i = 0; i < histogramSize; i++)
++		total += histogram[blackLevelHistIdx + i];
++	if (!total) {
++		LOG(IPASoftIspExposure, Debug)
++			<< "Not adjusting exposure due to an empty histogram";
++		return;
+ 	}
+ 
+-	for (unsigned int i = 0; i < kExposureBinsCount; i++) {
+-		LOG(IPASoftIspExposure, Debug) << i << ": " << exposureBins[i];
+-		denom += exposureBins[i];
+-		num += exposureBins[i] * (i + 1);
++	/*
++	 * Use the median rather than the mean: a bright window or highlight
++	 * occupies few pixels but dominates a mean, which made the loop pump
++	 * between over- and under-exposure.  The median exposes the subject
++	 * and lets the highlights clip.
++	 */
++	for (unsigned int i = 0; i < histogramSize; i++) {
++		cumulative += histogram[blackLevelHistIdx + i];
++		if (cumulative * 2 >= total) {
++			medianIdx = blackLevelHistIdx + i;
++			break;
++		}
+ 	}
+ 
+-	float exposureMSV = (denom == 0 ? 0 : static_cast<float>(num) / denom);
++	float exposureMSV = static_cast<float>(medianIdx - blackLevelHistIdx) *
++			    kExposureBinsCount / histogramSize;
+ 	context.activeState.agc.validSamples = std::min(
+ 		context.activeState.agc.validSamples + 1, 100U);
+ 	const bool adjusted = updateExposure(context, frameContext, exposureMSV);
+--- a/src/libcamera/software_isp/swstats_cpu.cpp
++++ b/src/libcamera/software_isp/swstats_cpu.cpp
+@@ -193,6 +193,8 @@
+ 	bool havePreviousG = false;
+ 
+ #define SWSTATS_ACCUMULATE_LINE_STATS(div)      \
++	const int64_t deltaV = static_cast<int64_t>(g) - g2; \
++	g = (g + g2) / 2;                       \
+ 	if (r < kSaturationThreshold * (div) && \
+ 	    g < kSaturationThreshold * (div) && \
+ 	    b < kSaturationThreshold * (div)) { \
+@@ -200,18 +202,21 @@
+ 		sumG += g;                      \
+ 		sumB += b;                      \
+ 		nSamples++;                     \
+-	}                                       \
++		sharpness += static_cast<uint64_t>(deltaV * deltaV);                  \
++		if (havePreviousG) {                                                  \
++			const int64_t delta = static_cast<int64_t>(g) - previousG;    \
++			sharpness += static_cast<uint64_t>(delta * delta);            \
++		}                                                                     \
++		havePreviousG = true;                                                 \
++	} else {                                                                      \
++		havePreviousG = false;                                                \
++	}                                                                             \
+                                                 \
+ 	yVal = r * kRedYMul;                    \
+ 	yVal += g * kGreenYMul;                 \
+ 	yVal += b * kBlueYMul;                  \
+ 	stats.yHistogram[yVal * SwIspStats::kYHistogramSize / (256 * 256 * (div))]++; \
+-	if (havePreviousG) {                                                          \
+-		const int64_t delta = static_cast<int64_t>(g) - previousG;            \
+-		sharpness += static_cast<uint64_t>(delta * delta);                    \
+-	}                                                                             \
+-	previousG = g;                                                                \
+-	havePreviousG = true;
++	previousG = g;
+ 
+ #define SWSTATS_FINISH_LINE_STATS() \
+ 	stats.sum_.r() += sumR;     \
+@@ -236,9 +241,6 @@
+ 		g = src0[x + 1];
+ 		g2 = src1[x];
+ 		r = src1[x + 1];
+-
+-		g = (g + g2) / 2;
+-
+ 		SWSTATS_ACCUMULATE_LINE_STATS(1)
+ 	}
+ 
+@@ -261,9 +263,6 @@
+ 		g = src0[x + 1];
+ 		g2 = src1[x];
+ 		r = src1[x + 1];
+-
+-		g = (g + g2) / 2;
+-
+ 		/* divide Y by 4 for 10 -> 8 bpp value */
+ 		SWSTATS_ACCUMULATE_LINE_STATS(4)
+ 	}
+@@ -287,9 +286,6 @@
+ 		g = src0[x + 1];
+ 		g2 = src1[x];
+ 		r = src1[x + 1];
+-
+-		g = (g + g2) / 2;
+-
+ 		/* divide Y by 16 for 12 -> 8 bpp value */
+ 		SWSTATS_ACCUMULATE_LINE_STATS(16)
+ 	}
+@@ -315,7 +311,6 @@
+ 		g = src0[x + 1];
+ 		g2 = src1[x];
+ 		r = src1[x + 1];
+-		g = (g + g2) / 2;
+ 		/* Data is already 8 bits, divide by 1 */
+ 		SWSTATS_ACCUMULATE_LINE_STATS(1)
+ 	}
+@@ -341,7 +336,6 @@
+ 		b = src0[x + 1];
+ 		r = src1[x];
+ 		g2 = src1[x + 1];
+-		g = (g + g2) / 2;
+ 		/* Data is already 8 bits, divide by 1 */
+ 		SWSTATS_ACCUMULATE_LINE_STATS(1)
+ 	}
+@@ -394,9 +388,6 @@
+ 		g = src0[x + 1];
+ 		g2 = src1[x];
+ 		r = src1[x + 1];
+-
+-		g = (g + g2) / 2;
+-
+ 		SWSTATS_ACCUMULATE_LINE_STATS(1)
+ 	}
+ 
+@@ -420,9 +411,6 @@
+ 		b = src0[x + 1];
+ 		r = src1[x];
+ 		g2 = src1[x + 1];
+-
+-		g = (g + g2) / 2;
+-
+ 		SWSTATS_ACCUMULATE_LINE_STATS(1)
+ 	}
+ 
+--- a/src/ipa/softisp/ipa_context.h
++++ b/src/ipa/softisp/ipa_context.h
+@@ -92,8 +92,11 @@
+ 		int32_t scanEnd;
+ 		int32_t scanStep;
+ 		int32_t bestPosition;
++		int32_t lockedPosition;
+ 		uint64_t bestSharpness;
+ 		uint64_t lockedSharpness;
++		uint64_t sharpnessSum;
++		unsigned int sharpnessCount;
+ 		unsigned int settleSamples;
+ 		unsigned int lowSharpnessSamples;
+ 		unsigned int aeStableSamples;
+--- a/src/ipa/softisp/algorithms/af.cpp
++++ b/src/ipa/softisp/algorithms/af.cpp
+@@ -27,8 +27,8 @@
+ 
+ namespace ipa::softisp::algorithms {
+ 
+-/* Start the scan as soon as the AGC has produced one valid frame. */
+-static constexpr unsigned int kAeValidSamples = 1;
++/* Let the AGC settle for two stats frames before starting a scan. */
++static constexpr unsigned int kAeValidSamples = 2;
+ /* Stats frames to hold a lock before continuous mode may rescan. */
+ static constexpr unsigned int kContinuousMonitorDelaySamples = 15;
+ 
+@@ -71,6 +71,7 @@
+ 	af.mode = controls::AfModeContinuous;
+ 	af.state = controls::AfStateScanning;
+ 	af.position = lens->second.def().get<int32_t>();
++	af.lockedPosition = af.position;
+ 	af.scanning = false;
+ 	af.pendingScan = true;
+ 	af.aeStableSamples = 0;
+@@ -120,6 +121,8 @@
+ 	af.position = af.scanStart;
+ 	af.bestPosition = af.position;
+ 	af.bestSharpness = 0;
++	af.sharpnessSum = 0;
++	af.sharpnessCount = 0;
+ 	af.lowSharpnessSamples = 0;
+ 	af.pendingSamples = 0;
+ 
+@@ -219,6 +222,9 @@
+ 		<< " focus sample at " << af.position
+ 		<< " (sharpness " << sharpness << ")";
+ 
++	af.sharpnessSum += sharpness;
++	af.sharpnessCount++;
++
+ 	if (sharpness > af.bestSharpness) {
+ 		af.bestSharpness = sharpness;
+ 		af.bestPosition = af.position;
+@@ -247,6 +253,24 @@
+ 	af.scanning = false;
+ 	af.position = af.bestPosition;
+ 
++	/*
++	 * Reject a flat curve: the "peak" is then just sensor noise and
++	 * moving the lens there leaves the image out of focus.  Stay at the
++	 * last good position instead.
++	 */
++	const uint64_t average = af.sharpnessCount ?
++		af.sharpnessSum / af.sharpnessCount : 0;
++	if (!af.bestSharpness || (average && af.bestSharpness * 100 < average * 125)) {
++		LOG(IPASoftIspAf, Debug)
++			<< "Focus curve is flat, keeping position " << af.lockedPosition;
++		af.position = af.lockedPosition;
++		af.localScan = false;
++		af.lockedSharpness = average;
++		af.state = controls::AfStateFocused;
++		af.settleSamples = kContinuousMonitorDelaySamples;
++		return;
++	}
++
+ 	if (af.localScan &&
+ 	    (af.bestSharpness * 100 < af.lockedSharpness * 50 ||
+ 	     af.bestPosition == af.scanStart || af.bestPosition == af.scanEnd)) {
+@@ -260,6 +284,7 @@
+ 	}
+ 
+ 	af.localScan = false;
++	af.lockedPosition = af.bestPosition;
+ 	af.lockedSharpness = af.bestSharpness;
+ 	af.state = af.bestSharpness ? controls::AfStateFocused
+ 				    : controls::AfStateFailed;
+@@ -302,7 +327,8 @@
+ 		} else if (af.mode == controls::AfModeContinuous &&
+ 			   af.state == controls::AfStateFocused &&
+ 			   !af.settleSamples && af.lockedSharpness &&
+-			   stats->sharpness * 100 < af.lockedSharpness * 65) {
++			   (stats->sharpness * 100 < af.lockedSharpness * 65 ||
++			    stats->sharpness * 100 > af.lockedSharpness * 150)) {
+ 			if (++af.lowSharpnessSamples >= 3) {
+ 				af.pendingScan = true;
+ 				af.forceFullScan = false;

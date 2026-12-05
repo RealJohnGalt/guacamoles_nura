@@ -1,31 +1,24 @@
 diff -ruN a/include/libcamera/internal/software_isp/swstats_cpu.h b/include/libcamera/internal/software_isp/swstats_cpu.h
 --- a/include/libcamera/internal/software_isp/swstats_cpu.h	2026-12-04 12:29:13.412510599 -0500
-+++ b/include/libcamera/internal/software_isp/swstats_cpu.h	2026-12-04 12:29:13.450510998 -0500
-@@ -40,11 +40,11 @@
++++ b/include/libcamera/internal/software_isp/swstats_cpu.h	2026-12-04 15:13:01.139874852 -0500
+@@ -40,7 +40,7 @@
  
  	/*
  	 * The combination of pipeline + sensor delays means that
 -	 * exposure changes can take up to 3 frames to get applied,
--	 * Run stats once every 4 frames to ensure any previous
--	 * exposure changes have been applied.
 +	 * exposure changes can take up to 3 frames to get applied.
-+	 * Two frames keeps the AF loop responsive while the AGC's
-+	 * smoothing absorbs the remaining exposure latency.
+ 	 * Run stats once every 4 frames to ensure any previous
+ 	 * exposure changes have been applied.
  	 */
--	static constexpr uint32_t kStatPerNumFrames = 4;
-+	static constexpr uint32_t kStatPerNumFrames = 2;
- 
- 	bool isValid() const { return sharedStats_.fd().isValid(); }
- 
 diff -ruN a/src/ipa/softisp/algorithms/af.cpp b/src/ipa/softisp/algorithms/af.cpp
 --- a/src/ipa/softisp/algorithms/af.cpp	2026-12-04 12:29:13.403510504 -0500
-+++ b/src/ipa/softisp/algorithms/af.cpp	2026-12-04 12:29:13.450510998 -0500
++++ b/src/ipa/softisp/algorithms/af.cpp	2026-12-04 15:13:01.140874861 -0500
 @@ -65,7 +65,7 @@
  	const int32_t range = std::max(1, context.configuration.focus.max -
  						  context.configuration.focus.min);
  	context.configuration.focus.coarseStep = std::max(1, range / 4);
 -	context.configuration.focus.fineStep = std::max(1, range / 20);
-+	context.configuration.focus.fineStep = std::max(1, range / 16);
++	context.configuration.focus.fineStep = std::max(1, range / 8);
  
  	auto &af = context.activeState.af;
  	af.mode = controls::AfModeContinuous;
@@ -57,8 +50,8 @@ diff -ruN a/src/ipa/softisp/algorithms/af.cpp b/src/ipa/softisp/algorithms/af.cp
 -	af.scanStep = context.configuration.focus.coarseStep;
 +
 +	if (local) {
-+		af.scanStart = std::max(focus.min, af.position - 2 * focus.fineStep);
-+		af.scanEnd = std::min(focus.max, af.position + 2 * focus.fineStep);
++		af.scanStart = std::max(focus.min, af.position - focus.coarseStep);
++		af.scanEnd = std::min(focus.max, af.position + focus.coarseStep);
 +		af.scanStep = focus.fineStep;
 +		af.settleSamples = 0;
 +	} else {
@@ -101,15 +94,16 @@ diff -ruN a/src/ipa/softisp/algorithms/af.cpp b/src/ipa/softisp/algorithms/af.cp
  		return;
  	}
  
-@@ -225,6 +246,19 @@
+@@ -225,6 +246,20 @@
  
  	af.scanning = false;
  	af.position = af.bestPosition;
 +
-+	if (af.localScan && af.lockedSharpness &&
-+	    af.bestSharpness * 100 < af.lockedSharpness * 50) {
++	if (af.localScan &&
++	    (af.bestSharpness * 100 < af.lockedSharpness * 50 ||
++	     af.bestPosition == af.scanStart || af.bestPosition == af.scanEnd)) {
 +		LOG(IPASoftIspAf, Debug)
-+			<< "Local focus scan found no good peak, rescanning";
++			<< "Local focus scan needs a full sweep, rescanning";
 +		af.localScan = false;
 +		af.forceFullScan = true;
 +		af.pendingScan = true;
@@ -121,7 +115,7 @@ diff -ruN a/src/ipa/softisp/algorithms/af.cpp b/src/ipa/softisp/algorithms/af.cp
  	af.lockedSharpness = af.bestSharpness;
  	af.state = af.bestSharpness ? controls::AfStateFocused
  				    : controls::AfStateFailed;
-@@ -270,6 +304,7 @@
+@@ -270,6 +305,7 @@
  			   stats->sharpness * 100 < af.lockedSharpness * 65) {
  			if (++af.lowSharpnessSamples >= 3) {
  				af.pendingScan = true;
