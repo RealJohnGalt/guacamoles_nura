@@ -1,0 +1,87 @@
+--- a/src/ipa/softisp/algorithms/agc.cpp
++++ b/src/ipa/softisp/algorithms/agc.cpp
+@@ -127,15 +127,19 @@
+ 	int32_t newExposure;
+ 	double newGain;
+ 
++	int32_t minSteps = 1;
++	int32_t maxSteps = 1;
++	int32_t steps = 0;
++
+ 	if (flickerLines) {
+ 		double idealExposure = idealTotal / again;
+-		int32_t steps = static_cast<int32_t>(
++		steps = static_cast<int32_t>(
+ 			std::lround(idealExposure / flickerLines));
+-		int32_t minSteps = std::max(1, (cfg.exposureMin +
+-						 static_cast<int32_t>(flickerLines) - 1) /
+-						   static_cast<int32_t>(flickerLines));
+-		int32_t maxSteps = std::max(minSteps, cfg.exposureMax /
+-						       static_cast<int32_t>(flickerLines));
++		minSteps = std::max(1, (cfg.exposureMin +
++					static_cast<int32_t>(flickerLines) - 1) /
++					  static_cast<int32_t>(flickerLines));
++		maxSteps = std::max(minSteps, cfg.exposureMax /
++						    static_cast<int32_t>(flickerLines));
+ 		steps = std::clamp(steps, minSteps, maxSteps);
+ 		newExposure = steps * static_cast<int32_t>(flickerLines);
+ 	} else {
+@@ -144,6 +148,25 @@
+ 	}
+ 
+ 	newGain = idealTotal / newExposure;
++
++	/*
++	 * If the gain would clip, spend the exposure headroom instead.  In a
++	 * dim room the 30 fps mode tops out at three flicker periods; without
++	 * this the controller sat at two periods and maximum gain and still
++	 * rendered a dark image.
++	 */
++	if (flickerLines) {
++		if (newGain > cfg.againMax && steps < maxSteps) {
++			steps++;
++			newExposure = steps * static_cast<int32_t>(flickerLines);
++			newGain = idealTotal / newExposure;
++		} else if (newGain < cfg.againMin && steps > minSteps) {
++			steps--;
++			newExposure = steps * static_cast<int32_t>(flickerLines);
++			newGain = idealTotal / newExposure;
++		}
++	}
++
+ 	newGain = std::clamp(newGain, cfg.againMin, cfg.againMax);
+ 
+ 	exposure = newExposure;
+--- a/src/ipa/softisp/algorithms/af.cpp
++++ b/src/ipa/softisp/algorithms/af.cpp
+@@ -271,6 +271,20 @@
+ 		return;
+ 	}
+ 
++	/*
++	 * A local scan that is not clearly better than the current lock is
++	 * just noise on a broad focus curve.  Keep the current position
++	 * instead of racking the lens to the edge of the search range.
++	 */
++	if (af.localScan && af.lockedSharpness &&
++	    af.bestSharpness * 100 < af.lockedSharpness * 110) {
++		af.position = af.lockedPosition;
++		af.localScan = false;
++		af.state = controls::AfStateFocused;
++		af.settleSamples = kContinuousMonitorDelaySamples;
++		return;
++	}
++
+ 	if (af.localScan &&
+ 	    (af.bestSharpness * 100 < af.lockedSharpness * 50 ||
+ 	     af.bestPosition == af.scanStart || af.bestPosition == af.scanEnd)) {
+@@ -327,8 +341,7 @@
+ 		} else if (af.mode == controls::AfModeContinuous &&
+ 			   af.state == controls::AfStateFocused &&
+ 			   !af.settleSamples && af.lockedSharpness &&
+-			   (stats->sharpness * 100 < af.lockedSharpness * 65 ||
+-			    stats->sharpness * 100 > af.lockedSharpness * 150)) {
++			   stats->sharpness * 100 < af.lockedSharpness * 65) {
+ 			if (++af.lowSharpnessSamples >= 3) {
+ 				af.pendingScan = true;
+ 				af.forceFullScan = false;

@@ -1,0 +1,47 @@
+diff --git a/aperture/src/camera.rs b/aperture/src/camera.rs
+index fbe0f06..5cc62f7 100644
+--- a/aperture/src/camera.rs
++++ b/aperture/src/camera.rs
+@@ -60,6 +60,42 @@ impl Camera {
+     ///
+     /// the display name.
+     pub fn display_name(&self) -> glib::GString {
++        /*
++         * The PipeWire device provider uses the node description, which
++         * libcamera reports as the generic "Internal back camera" for
++         * every rear sensor.  libcamera itself exposes a distinct Model
++         * property; map the stable device paths to friendly names so the
++         * camera chooser can tell the main, telephoto and ultra-wide
++         * cameras apart.
++         */
++        if let Some(path) = self.device().properties().and_then(|properties| {
++            properties
++                .value("api.libcamera.path")
++                .ok()
++                .and_then(|value| value.get::<&str>().ok())
++                .map(|path| path.to_owned())
++        }) {
++            let name = match path.as_str() {
++                "/base/soc@0/cci@ac4a000/i2c-bus@1/camera@1a" => {
++                    Some("Main camera (IMX586)")
++                }
++                "/base/soc@0/cci@ac4a000/i2c-bus@0/camera@10" => {
++                    Some("Telephoto camera (S5K3M5)")
++                }
++                "/base/soc@0/cci@ac4b000/i2c-bus@1/camera@1a" => {
++                    Some("Ultra-wide camera (IMX481)")
++                }
++                "/base/soc@0/cci@ac4b000/i2c-bus@0/camera@10" => {
++                    Some("Front camera (IMX471)")
++                }
++                _ => None,
++            };
++
++            if let Some(name) = name {
++                return name.into();
++            }
++        }
++
+         self.device().display_name()
+     }
+ 

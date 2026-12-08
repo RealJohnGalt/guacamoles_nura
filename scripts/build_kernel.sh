@@ -21,13 +21,22 @@ fi
 echo "=== Building Kernel with envkernel.sh ==="
 cd "$KERNEL_SRC"
 
-# Source pmbootstrap envkernel
+# The envkernel helper parses its own arguments; clear ours before sourcing
+# it, otherwise it treats the kernel source path as an invalid option.
+# It also defines 'make' as an alias that runs the cross build inside the
+# pmbootstrap chroot, so alias expansion must be enabled for this script.
+shopt -s expand_aliases
+set --
 source "$REPO_ROOT/pmbootstrap/helpers/envkernel.sh"
 
 echo "[1/3] Ensuring SM8150 configuration..."
-if [ ! -f .config ]; then
+# envkernel builds out-of-tree in .output; a .config in the source tree
+# makes the out-of-tree build complain that the tree is not clean.
+rm -f .config
+if [ ! -f .output/.config ]; then
+    mkdir -p .output
     if [ -f "$REPO_ROOT/device/testing/linux-postmarketos-qcom-sm8150/config-postmarketos-qcom-sm8150.aarch64" ]; then
-        cp "$REPO_ROOT/device/testing/linux-postmarketos-qcom-sm8150/config-postmarketos-qcom-sm8150.aarch64" .config
+        cp "$REPO_ROOT/device/testing/linux-postmarketos-qcom-sm8150/config-postmarketos-qcom-sm8150.aarch64" .output/.config
         make olddefconfig
     else
         make defconfig sm8150.config

@@ -1,0 +1,21 @@
+--- a/src/ipa/softisp/algorithms/af.cpp
++++ b/src/ipa/softisp/algorithms/af.cpp
+@@ -107,9 +107,15 @@
+ 	af.state = controls::AfStateScanning;
+ 
+ 	if (local) {
+-		af.scanStart = std::max(focus.min, af.position - focus.coarseStep);
+-		af.scanEnd = std::min(focus.max, af.position + focus.coarseStep);
+-		af.scanStep = focus.fineStep;
++		/*
++		 * Continuous mode only needs a small hill-climb around the
++		 * current focus; a full +-coarseStep sweep racks the lens in
++		 * very visible jumps.
++		 */
++		int32_t localStep = std::max(1, focus.fineStep / 2);
++		af.scanStart = std::max(focus.min, af.position - 2 * localStep);
++		af.scanEnd = std::min(focus.max, af.position + 2 * localStep);
++		af.scanStep = localStep;
+ 		af.settleSamples = 0;
+ 	} else {
+ 		af.scanStart = focus.min;

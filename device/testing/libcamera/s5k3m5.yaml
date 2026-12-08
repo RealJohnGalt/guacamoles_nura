@@ -8,5 +8,6 @@ algorithms:
   - Awb:
   - Adjust:
   - Agc:
+      flickerPeriod: 8333
   - Af:
 ...

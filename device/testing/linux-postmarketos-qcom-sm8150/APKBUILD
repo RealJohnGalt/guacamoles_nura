@@ -3,7 +3,7 @@ maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
 pkgver=7.3.7
-pkgrel=24
+pkgrel=25
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -49,7 +49,10 @@ source="
 	0017-oneplus-popup-camera.patch
 	0018-leds-qcom-lpg-pwm-triled.patch
 	0019-leds-qcom-lpg-pwm-period.patch
+	0057-pinctrl-sm8150-175-gpios.patch
+	0058-sm8150-boot-panic-timer.patch
 	0059-pinctrl-msm-skip-special-groups.patch
+	0060-media-fix-camera-line-time-and-lens.patch
 "
 builddir="$srcdir/linux-$pkgver"
 
@@ -119,4 +122,8 @@ b78c5e84f1b9d9faff4ff2df80ecf7ee776ce7811961b7b6311dfe336ec61a0639b0c012239afa65
 ea52f23cfa3b9de65b53af75b7de967c404441ecc4800331a3973436c8bde238be12b5597b700c8d77dc02cafc0ae408b8de64f6483c80e0175dd84abad0fd7b  0017-oneplus-popup-camera.patch
 6900a0b5bc0c447e201d5e403985fe4ff627ade40122d5064800ec6d52d2d9f6cf619913f89a557b1759a9a18277ba080ea0e4cb5f8f2aef49db3f2afb858491  0018-leds-qcom-lpg-pwm-triled.patch
 96835c0eb452d2256a4f741b10884eba060715a7d734433276babdd3812e893c0d5855441f6001826e917439f8ff3814f032cc370ce9ff651a2c49cefdf2ea92  0019-leds-qcom-lpg-pwm-period.patch
+43b353075db8a29d5dd175e8f56f2b2438dd239467d6a552b999e5c5cce5415cd115f30986f9108b621e7394aaae04737dea62baff38766991107c23463bef52  0057-pinctrl-sm8150-175-gpios.patch
+de0f4f58811c02bdd338671fbf51deb2baf07983a8dd8aca27b0a90e12ff7a6d7c338c1c05ec13579407368ec2c045931693fc1d0f6571357fc666d0964e4cf6  0058-sm8150-boot-panic-timer.patch
+95d42402015d3b046b2adfc6fc3456a1e1b87a5287a243b23ae640e60aa35be125ab75853a7ee7f5643b5a3c4dd12a465d86e30e503464d7f879c25d433f8a27  0059-pinctrl-msm-skip-special-groups.patch
+2bed3431fc7d6409afab6dad74848bbd6656e1e9bf62a71be08d0b3845a7e434d8627c47b8ca5381ef55a87e56d354bf3dd31fd48925581e9b8cd644a4184325  0060-media-fix-camera-line-time-and-lens.patch
 "

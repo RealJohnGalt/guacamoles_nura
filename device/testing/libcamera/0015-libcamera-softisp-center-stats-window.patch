@@ -1,0 +1,37 @@
+--- a/src/libcamera/software_isp/debayer_cpu.cpp
++++ b/src/libcamera/software_isp/debayer_cpu.cpp
+@@ -691,11 +691,13 @@
+ 	window_.height = outputCfg.size.height;
+ 
+ 	/*
+-	 * Set the stats window to the whole processed window. Its coordinates are
+-	 * relative to the debayered area since debayering passes only the part of
+-	 * data to be processed to the stats; see SwStatsCpu::setWindow.
++	 * Meter and focus on the centre half of the frame.  Using the whole
++	 * frame lets a bright edge/highlight or the background dominate both
++	 * the AGC and the contrast AF.  The coordinates are relative to the
++	 * debayered area; see SwStatsCpu::setWindow.
+ 	 */
+-	stats_->setWindow(Rectangle(window_.size()));
++	stats_->setWindow(Rectangle(window_.width / 4, window_.height / 4,
++				    window_.width / 2, window_.height / 2));
+ 
+ 	unsigned int yStart = 0;
+ 	unsigned int linesPerThread = (window_.height / threads_.size()) &
+--- a/src/libcamera/software_isp/debayer_egl.cpp
++++ b/src/libcamera/software_isp/debayer_egl.cpp
+@@ -352,9 +352,12 @@
+ 
+ 	/*
+ 	 * Don't pass x,y from window_ since process() already adjusts for it.
+-	 * But crop the window to 2/3 of its width and height for speedup.
++	 * Meter and focus on the centre half of the frame so an edge
++	 * highlight or the background cannot dominate the AGC/AF statistics.
+ 	 */
+-	stats_->setWindow(quadBayer_ ? window_ : Rectangle(window_.size()));
++	stats_->setWindow(quadBayer_ ? window_ :
++			  Rectangle(window_.width / 4, window_.height / 4,
++				    window_.width / 2, window_.height / 2));
+ 
+ 	inputBufferCount_ = inputCfg.bufferCount;
+ 	outputBufferCount_ = outputCfg.bufferCount;

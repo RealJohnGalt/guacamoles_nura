@@ -1,0 +1,22 @@
+--- a/src/ipa/softisp/algorithms/agc.cpp
++++ b/src/ipa/softisp/algorithms/agc.cpp
+@@ -242,19 +242,6 @@
+ 	}
+ 
+ 	/*
+-	 * Hold exposure and gain while the AF scan moves the lens.  Changing
+-	 * them mid-scan changes the sharpness metric at every position and
+-	 * makes the contrast curve unusable.
+-	 */
+-	if (context.activeState.af.scanning) {
+-		context.activeState.agc.exposure = frameContext.sensor.exposure;
+-		context.activeState.agc.again = frameContext.sensor.gain;
+-		frameContext.agc.exposure = frameContext.sensor.exposure;
+-		frameContext.agc.gain = frameContext.sensor.gain;
+-		return;
+-	}
+-
+-	/*
+ 	 * Keep publishing fresh statistics for AWB and AF every frame, while
+ 	 * avoiding a second AGC request before the previous sensor controls have
+ 	 * traversed the delayed-control pipeline.

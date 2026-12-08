@@ -1,0 +1,92 @@
+--- a/src/ipa/softisp/algorithms/agc.h
++++ b/src/ipa/softisp/algorithms/agc.h
+@@ -29,7 +29,7 @@
+ 
+ private:
+ 	bool updateExposure(IPAContext &context, IPAFrameContext &frameContext,
+-			    double exposureMSV);
++			    double exposureMSV, double highlightMSV);
+ 
+ 	uint32_t flickerPeriod_ = 8333;
+ };
+--- a/src/ipa/softisp/algorithms/agc.cpp
++++ b/src/ipa/softisp/algorithms/agc.cpp
+@@ -35,6 +35,13 @@
+ static constexpr float kExposureOptimal = 0.9f;
+ 
+ /*
++ * Protect the highlights.  The 95th percentile is not allowed to go above
++ * this value on the same 0..5 scale; without it a small bright highlight
++ * is clipped while the median keeps asking for more gain.
++ */
++static constexpr float kHighlightOptimal = 4.2f;
++
++/*
+  * This implements the hysteresis for the exposure adjustment.
+  * It is small enough to have the exposure close to the optimal, and is big
+  * enough to prevent the exposure from wobbling around the optimal value.
+@@ -81,7 +88,7 @@
+ }
+ 
+ bool Agc::updateExposure(IPAContext &context, IPAFrameContext &frameContext,
+-			 double exposureMSV)
++			 double exposureMSV, double highlightMSV)
+ {
+ 	/*
+ 	 * Base the correction on the exposure and gain that were actually
+@@ -95,6 +102,11 @@
+ 	const double oldAgain = again;
+ 
+ 	double error = kExposureOptimal - exposureMSV;
++	double highlightError = kHighlightOptimal - highlightMSV;
++
++	/* The highlight limit wins whenever it asks for less light. */
++	if (highlightError < error)
++		error = highlightError;
+ 
+ 	if (std::abs(error) <= kExposureSatisfactory)
+ 		return false;
+@@ -181,6 +193,7 @@
+ 
+ 	LOG(IPASoftIspExposure, Debug)
+ 		<< "exposureMSV " << exposureMSV
++		<< " highlightMSV " << highlightMSV
+ 		<< " error " << error << " factor " << factor
+ 		<< " applied " << oldExposure << "/" << oldAgain
+ 		<< " request " << exposure << "/" << again
+@@ -283,19 +296,32 @@
+ 	 * between over- and under-exposure.  The median exposes the subject
+ 	 * and lets the highlights clip.
+ 	 */
++	unsigned int highlightIdx = blackLevelHistIdx;
++	bool haveMedian = false;
++	bool haveHighlight = false;
++
+ 	for (unsigned int i = 0; i < histogramSize; i++) {
+ 		cumulative += histogram[blackLevelHistIdx + i];
+-		if (cumulative * 2 >= total) {
++		if (!haveMedian && cumulative * 2 >= total) {
+ 			medianIdx = blackLevelHistIdx + i;
+-			break;
++			haveMedian = true;
+ 		}
++		if (!haveHighlight && cumulative * 100 >= total * 95) {
++			highlightIdx = blackLevelHistIdx + i;
++			haveHighlight = true;
++		}
++		if (haveMedian && haveHighlight)
++			break;
+ 	}
+ 
+ 	float exposureMSV = static_cast<float>(medianIdx - blackLevelHistIdx) *
+ 			    kExposureBinsCount / histogramSize;
++	float highlightMSV = static_cast<float>(highlightIdx - blackLevelHistIdx) *
++			     kExposureBinsCount / histogramSize;
+ 	context.activeState.agc.validSamples = std::min(
+ 		context.activeState.agc.validSamples + 1, 100U);
+-	const bool adjusted = updateExposure(context, frameContext, exposureMSV);
++	const bool adjusted = updateExposure(context, frameContext, exposureMSV,
++					     highlightMSV);
+ 	if (adjusted)
+ 		context.activeState.agc.stableSamples = 0;
+ 	else

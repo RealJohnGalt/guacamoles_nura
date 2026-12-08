@@ -1,0 +1,163 @@
+--- a/src/ipa/softisp/algorithms/agc.cpp	2026-12-08 12:48:01.913964033 -0500
++++ b/src/ipa/softisp/algorithms/agc.cpp	2026-12-08 12:51:09.591433186 -0500
+@@ -42,6 +42,13 @@
+ static constexpr float kHighlightOptimal = 4.2f;
+ 
+ /*
++ * Weight of the highlight limit.  A small bright window must not
++ * dominate the exposure of a dark subject, so the highlight error is
++ * only a soft correction once the median is reasonably exposed.
++ */
++static constexpr float kHighlightWeight = 0.25f;
++
++/*
+  * This implements the hysteresis for the exposure adjustment.
+  * It is small enough to have the exposure close to the optimal, and is big
+  * enough to prevent the exposure from wobbling around the optimal value.
+@@ -104,9 +111,14 @@
+ 	double error = kExposureOptimal - exposureMSV;
+ 	double highlightError = kHighlightOptimal - highlightMSV;
+ 
+-	/* The highlight limit wins whenever it asks for less light. */
+-	if (highlightError < error)
+-		error = highlightError;
++	/*
++	 * Protect the highlights with a soft penalty instead of letting a
++	 * small bright window take over the whole exposure.  Below half of
++	 * the median target, expose for the subject and let the window
++	 * clip; above that, blend in the highlight error.
++	 */
++	if (highlightError < 0.0 && exposureMSV > kExposureOptimal * 0.5)
++		error += kHighlightWeight * highlightError;
+ 
+ 	if (std::abs(error) <= kExposureSatisfactory)
+ 		return false;
+@@ -138,51 +150,76 @@
+ 	double idealTotal = static_cast<double>(exposure) * again * factor;
+ 	int32_t newExposure;
+ 	double newGain;
+-
+-	int32_t minSteps = 1;
+-	int32_t maxSteps = 1;
+-	int32_t steps = 0;
++	bool subPeriod = false;
+ 
+ 	if (flickerLines) {
++		const int32_t flicker = static_cast<int32_t>(flickerLines);
++		const int32_t minSteps = std::max(
++			1, (cfg.exposureMin + flicker - 1) / flicker);
++		const int32_t maxSteps = std::max(
++			minSteps, cfg.exposureMax / flicker);
++		const double minFlickerTotal =
++			static_cast<double>(flicker) * cfg.againMin;
++
+ 		/*
+-		 * Keep the current flicker-safe exposure step and let gain do
+-		 * the fine adjustment.  Re-rounding the step every frame made
+-		 * the exposure jump between two and three periods (a 33%
+-		 * brightness step) whenever the scene crossed the midpoint.
++		 * One flicker period is the shortest flicker-safe exposure,
++		 * but when even that is too bright there is no flicker-safe
++		 * multiple left.  Shorten the exposure below one period
++		 * instead of pinning it at 1/flicker and clipping the
++		 * highlights.  A little hysteresis keeps the controller
++		 * from flapping between the sub-period and one-period
++		 * regimes.
+ 		 */
+-		minSteps = std::max(1, (cfg.exposureMin +
+-					static_cast<int32_t>(flickerLines) - 1) /
+-					  static_cast<int32_t>(flickerLines));
+-		maxSteps = std::max(minSteps, cfg.exposureMax /
+-						    static_cast<int32_t>(flickerLines));
+-		steps = std::clamp(exposure / static_cast<int32_t>(flickerLines),
+-				   minSteps, maxSteps);
+-		newExposure = steps * static_cast<int32_t>(flickerLines);
+-	} else {
+-		newExposure = static_cast<int32_t>(std::lround(idealTotal / again));
+-		newExposure = std::clamp(newExposure, cfg.exposureMin, cfg.exposureMax);
+-	}
+-
+-	newGain = idealTotal / newExposure;
+-
+-	/*
+-	 * Only change the exposure step when gain runs out of range.  This
+-	 * keeps the coarse flicker-safe step stable and the total light
+-	 * continuous through gain.
+-	 */
+-	if (flickerLines) {
+-		while (newGain > cfg.againMax && steps < maxSteps) {
+-			steps++;
+-			newExposure = steps * static_cast<int32_t>(flickerLines);
++		subPeriod = idealTotal < minFlickerTotal;
++		if (!subPeriod && exposure < flicker &&
++		    idealTotal < minFlickerTotal * 1.05)
++			subPeriod = true;
++
++		if (subPeriod) {
++			const int32_t subMax = std::max(cfg.exposureMin,
++							flicker - 1);
++			newExposure = std::clamp(
++				static_cast<int32_t>(std::lround(
++					idealTotal / cfg.againMin)),
++				cfg.exposureMin, subMax);
+ 			newGain = idealTotal / newExposure;
+-		}
+-		while (newGain < cfg.againMin && steps > minSteps) {
+-			steps--;
+-			newExposure = steps * static_cast<int32_t>(flickerLines);
++		} else {
++			/*
++			 * Keep the current flicker-safe exposure step and
++			 * let gain do the fine adjustment.  Re-rounding the
++			 * step every frame made the exposure jump between
++			 * two and three periods (a 33% brightness step)
++			 * whenever the scene crossed the midpoint.
++			 */
++			int32_t steps = std::clamp(exposure / flicker,
++						   minSteps, maxSteps);
++			newExposure = steps * flicker;
+ 			newGain = idealTotal / newExposure;
++
++			/*
++			 * Only change the exposure step when gain runs out
++			 * of range.  This keeps the coarse flicker-safe
++			 * step stable and the total light continuous
++			 * through gain.
++			 */
++			while (newGain > cfg.againMax && steps < maxSteps) {
++				steps++;
++				newExposure = steps * flicker;
++				newGain = idealTotal / newExposure;
++			}
++			while (newGain < cfg.againMin && steps > minSteps) {
++				steps--;
++				newExposure = steps * flicker;
++				newGain = idealTotal / newExposure;
++			}
+ 		}
++	} else {
++		newExposure = static_cast<int32_t>(std::lround(idealTotal / again));
++		newExposure = std::clamp(newExposure, cfg.exposureMin, cfg.exposureMax);
++		newGain = idealTotal / newExposure;
+ 	}
+ 
++	newExposure = std::clamp(newExposure, cfg.exposureMin, cfg.exposureMax);
+ 	newGain = std::clamp(newGain, cfg.againMin, cfg.againMax);
+ 
+ 	exposure = newExposure;
+@@ -198,10 +235,13 @@
+ 	LOG(IPASoftIspExposure, Debug)
+ 		<< "exposureMSV " << exposureMSV
+ 		<< " highlightMSV " << highlightMSV
+-		<< " error " << error << " factor " << factor
++		<< " error " << error
++		<< " highlightError " << highlightError
++		<< " factor " << factor
+ 		<< " applied " << oldExposure << "/" << oldAgain
+ 		<< " request " << exposure << "/" << again
+-		<< " flickerLines " << flickerLines;
++		<< " flickerLines " << flickerLines
++		<< " subPeriod " << subPeriod;
+ 
+ 	return exposure != oldExposure || again != oldAgain;
+ }

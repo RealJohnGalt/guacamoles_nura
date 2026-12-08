@@ -1,0 +1,11 @@
+--- a/drivers/pinctrl/qcom/pinctrl-sm8150.c
++++ b/drivers/pinctrl/qcom/pinctrl-sm8150.c
+@@ -1518,7 +1518,7 @@
+ 	.nfunctions = ARRAY_SIZE(sm8150_functions),
+ 	.groups = sm8150_groups,
+ 	.ngroups = ARRAY_SIZE(sm8150_groups),
+-	.ngpios = 176,
++	.ngpios = 175,
+ 	.tiles = sm8150_tiles,
+ 	.ntiles = ARRAY_SIZE(sm8150_tiles),
+ 	.wakeirq_map = sm8150_pdc_map,

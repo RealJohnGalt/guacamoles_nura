@@ -1,0 +1,189 @@
+diff --git a/drivers/media/i2c/imx471.c b/drivers/media/i2c/imx471.c
+index cfa83798e..e3fe13089 100644
+--- a/drivers/media/i2c/imx471.c
++++ b/drivers/media/i2c/imx471.c
+@@ -303,7 +303,13 @@ static const struct imx471_mode supported_mode = {
+ 	.vblank = 270,
+ 	.vblank_min = 270,
+ 	.vblank_max = 63787,
+-	.pclk = 420210000,
++	/*
++	 * HTS = 2560, VTS = 2018 at 90 fps, so the total pixel clock is
++	 * 2560 * 2018 * 90 = 464947200 Hz.  The old value described the
++	 * active-pixel rate and made the flicker-safe line calculation
++	 * 10% too fast.
++	 */
++	.pclk = 464947200,
+ 	.link_freq_idx = 0,
+ 	.code = MEDIA_BUS_FMT_SRGGB10_1X10,
+ 	.reg_list = {
+@@ -1124,7 +1130,7 @@ static int imx471_init_controls(struct imx471 *imx471)
+ 	imx471->hblank_ctrl = v4l2_ctrl_new_std(ctrl_hdlr,
+ 						&imx471_ctrl_ops,
+ 						V4L2_CID_HBLANK,
+-						IMX471_REG_MIN,
++						mode->hblank,
+ 						IMX471_REG_MAX,
+ 						1, mode->hblank);
+ 	if (imx471->hblank_ctrl)
+diff --git a/drivers/media/i2c/imx481.c b/drivers/media/i2c/imx481.c
+index 31e7a9764..cbc2ba808 100644
+--- a/drivers/media/i2c/imx481.c
++++ b/drivers/media/i2c/imx481.c
+@@ -468,7 +468,13 @@ static const struct imx481_mode supported_mode = {
+ 	.vblank = 54,
+ 	.vblank_min = 39,
+ 	.vblank_max = 62039,
+-	.pclk = 523260000,
++	/*
++	 * HTS = 5120, VTS = 3550 at 30 fps, so the total pixel clock is
++	 * 5120 * 3550 * 30 = 545280000 Hz.  The old value described the
++	 * active-pixel rate and made the flicker-safe line calculation
++	 * 4% too fast.
++	 */
++	.pclk = 545280000,
+ 	.link_freq_idx = 0,
+ 	.code = MEDIA_BUS_FMT_SRGGB10_1X10,
+ 	.reg_list = {
+@@ -1287,7 +1293,7 @@ static int imx481_init_controls(struct imx481 *imx481)
+ 	imx481->hblank_ctrl = v4l2_ctrl_new_std(ctrl_hdlr,
+ 						&imx481_ctrl_ops,
+ 						V4L2_CID_HBLANK,
+-						IMX481_REG_MIN,
++						mode->hblank,
+ 						IMX481_REG_MAX,
+ 						1, mode->hblank);
+ 	if (imx481->hblank_ctrl)
+diff --git a/drivers/media/i2c/imx586.c b/drivers/media/i2c/imx586.c
+index 8ec9e17e7..721cd8d93 100644
+--- a/drivers/media/i2c/imx586.c
++++ b/drivers/media/i2c/imx586.c
+@@ -438,7 +438,15 @@ static const struct imx586_mode supported_mode = {
+ 	.vblank = 66,
+ 	.vblank_min = 57,
+ 	.vblank_max = 62535,
+-	.pclk = 478900000,
++	/*
++	 * The sensor line time is HTS * VTS / pclk.  The mode runs at
++	 * 30 fps with HTS = 7872 and VTS = 3066, so the total pixel
++	 * clock is 7872 * 3066 * 30 = 724066560 Hz.  Reporting the
++	 * active-pixel rate here made libcamera believe a line was
++	 * 8.35 us long instead of 10.87 us, which broke the 120 Hz
++	 * flicker-safe exposure calculation.
++	 */
++	.pclk = 724066560,
+ 	.link_freq_idx = 0,
+ 	.code = MEDIA_BUS_FMT_SRGGB10_1X10,
+ 	.reg_list = {
+@@ -1278,7 +1286,7 @@ static int imx586_init_controls(struct imx586 *imx586)
+ 	imx586->hblank_ctrl = v4l2_ctrl_new_std(ctrl_hdlr,
+ 						&imx586_ctrl_ops,
+ 						V4L2_CID_HBLANK,
+-						IMX586_REG_MIN,
++						mode->hblank,
+ 						IMX586_REG_MAX,
+ 						1, mode->hblank);
+ 	if (imx586->hblank_ctrl)
+diff --git a/drivers/media/i2c/lc898217xc.c b/drivers/media/i2c/lc898217xc.c
+index f32026c4f..167442b18 100644
+--- a/drivers/media/i2c/lc898217xc.c
++++ b/drivers/media/i2c/lc898217xc.c
+@@ -5,6 +5,7 @@
+ #include <linux/i2c.h>
+ #include <linux/module.h>
+ #include <linux/pm_runtime.h>
++#include <linux/property.h>
+ #include <linux/regulator/consumer.h>
+ 
+ #include <media/v4l2-ctrls.h>
+@@ -17,9 +18,9 @@
+ #define LC898217XC_DEFAULT_FOCUS_POS	50
+ #define LC898217XC_CTRL_STEPS		16
+ #define LC898217XC_CTRL_DELAY_US		1000
+-#define LC898217XC_POWER_DELAY_US	1000
+-#define LC898217XC_READY_RETRIES		20
+-#define LC898217XC_READY_DELAY_US	20000
++#define LC898217XC_POWER_DELAY_US	10000
++#define LC898217XC_READY_RETRIES		50
++#define LC898217XC_READY_DELAY_US	10000
+ 
+ static const char * const lc898217xc_supply_names[] = {
+ 	"vdd",
+@@ -198,6 +199,8 @@ static int lc898217xc_runtime_resume(struct device *dev)
+ static int lc898217xc_probe(struct i2c_client *client)
+ {
+ 	struct lc898217xc_device *vcm;
++	u32 max_focus = LC898217XC_MAX_FOCUS_POS;
++	u32 default_focus = LC898217XC_DEFAULT_FOCUS_POS;
+ 	unsigned int i;
+ 	int ret;
+ 
+@@ -205,6 +208,19 @@ static int lc898217xc_probe(struct i2c_client *client)
+ 	if (!vcm)
+ 		return -ENOMEM;
+ 
++	/*
++	 * The board DTS carries the calibrated actuator range.  Honour it
++	 * instead of always exposing the full 0..1023 DAC range: the main
++	 * lens only has useful focus positions up to 400, and limiting the
++	 * range keeps contrast AF from racking the lens against its stop.
++	 */
++	device_property_read_u32(&client->dev, "onnn,max-focus-position",
++				 &max_focus);
++	device_property_read_u32(&client->dev, "onnn,default-focus-position",
++				 &default_focus);
++	if (default_focus > max_focus)
++		default_focus = max_focus;
++
+ 	for (i = 0; i < ARRAY_SIZE(lc898217xc_supply_names); i++)
+ 		vcm->supplies[i].supply = lc898217xc_supply_names[i];
+ 
+@@ -223,8 +239,7 @@ static int lc898217xc_probe(struct i2c_client *client)
+ 	v4l2_ctrl_handler_init(&vcm->ctrls, 1);
+ 	vcm->focus = v4l2_ctrl_new_std(&vcm->ctrls, &lc898217xc_ctrl_ops,
+ 				       V4L2_CID_FOCUS_ABSOLUTE, 0,
+-				       LC898217XC_MAX_FOCUS_POS, 1,
+-				       LC898217XC_DEFAULT_FOCUS_POS);
++				       max_focus, 1, default_focus);
+ 	if (vcm->ctrls.error) {
+ 		ret = vcm->ctrls.error;
+ 		goto err_free_ctrls;
+@@ -237,8 +252,20 @@ static int lc898217xc_probe(struct i2c_client *client)
+ 
+ 	ret = lc898217xc_power_up(vcm);
+ 	if (ret) {
+-		dev_err_probe(&client->dev, ret,
+-			      "failed to power or identify actuator\n");
++		/*
++		 * The telephoto actuator shares its rail with the sensor
++		 * power sequence and may be probed before that rail is up.
++		 * Defer instead of failing so the probe is retried once the
++		 * sensor driver has powered the camera.
++		 */
++		if (ret == -ETIMEDOUT || ret == -ENXIO || ret == -EREMOTEIO) {
++			dev_dbg(&client->dev,
++				"actuator not ready, deferring probe\n");
++			ret = -EPROBE_DEFER;
++		} else {
++			dev_err_probe(&client->dev, ret,
++				      "failed to power or identify actuator\n");
++		}
+ 		goto err_cleanup_entity;
+ 	}
+ 
+@@ -255,6 +282,15 @@ static int lc898217xc_probe(struct i2c_client *client)
+ 		goto err_pm;
+ 	}
+ 
++	/*
++	 * A deferred probe can register the actuator after the media device
++	 * has created its subdev nodes.  Create any missing node now, or the
++	 * sensor's lens-focus link has no /dev/v4l-subdev node for libcamera
++	 * to open and the soft-ISP AF reports "no focus lens control".
++	 */
++	if (vcm->sd.v4l2_dev)
++		v4l2_device_register_subdev_nodes(vcm->sd.v4l2_dev);
++
+ 	pm_runtime_set_autosuspend_delay(&client->dev, 1000);
+ 	pm_runtime_use_autosuspend(&client->dev);
+ 	pm_runtime_put_autosuspend(&client->dev);

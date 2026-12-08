@@ -1,0 +1,26 @@
+--- a/src/libcamera/pipeline/simple/simple.cpp
++++ b/src/libcamera/pipeline/simple/simple.cpp
+@@ -669,6 +669,23 @@
+ 
+ 	properties_ = sensor_->properties();
+ 
++	/*
++	 * Give the OnePlus sensors distinct user-visible names.  Without this
++	 * the PipeWire portal labels all rear cameras "Internal back camera"
++	 * and camera selectors cannot tell the main, telephoto and ultra-wide
++	 * modules apart.
++	 */
++	std::string cameraName = sensor_->model();
++	if (cameraName.find("imx586") != std::string::npos)
++		cameraName = "Main camera (IMX586)";
++	else if (cameraName.find("s5k3m5") != std::string::npos)
++		cameraName = "Telephoto camera (S5K3M5)";
++	else if (cameraName.find("imx481") != std::string::npos)
++		cameraName = "Ultra-wide camera (IMX481)";
++	else if (cameraName.find("imx471") != std::string::npos)
++		cameraName = "Front camera (IMX471)";
++	properties_.set(properties::Model, cameraName);
++
+ 	/* Find the first subdev that can generate a frame start signal, if any. */
+ 	frameStartEmitter_ = nullptr;
+ 	for (const Entity &entity : entities_) {

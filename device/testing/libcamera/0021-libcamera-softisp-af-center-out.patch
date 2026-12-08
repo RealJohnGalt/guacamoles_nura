@@ -1,0 +1,144 @@
+--- a/src/ipa/softisp/algorithms/af.cpp	2026-12-08 12:48:01.921714347 -0500
++++ b/src/ipa/softisp/algorithms/af.cpp	2026-12-08 12:48:01.925022938 -0500
+@@ -90,6 +90,34 @@
+ 	return 0;
+ }
+ 
++void Af::buildScanPositions(int32_t center, int32_t min, int32_t max,
++			    int32_t step)
++{
++	scanPositions_.clear();
++	if (min > max || step <= 0)
++		return;
++
++	center = std::clamp(center, min, max);
++
++	/*
++	 * Sample outwards from the current position so a full scan does
++	 * not first rack the lens all the way to one end of its range.
++	 * Build the grid from min to max and sort it by distance from the
++	 * current position; this keeps both end points in the scan.
++	 */
++	for (int32_t pos = min; pos <= max; pos += step)
++		scanPositions_.push_back(pos);
++	if (scanPositions_.empty() || scanPositions_.back() != max)
++		scanPositions_.push_back(max);
++
++	std::sort(scanPositions_.begin(), scanPositions_.end(),
++		  [center](int32_t a, int32_t b) {
++			  return std::abs(a - center) < std::abs(b - center);
++		  });
++
++	scanIndex_ = 0;
++}
++
+ void Af::startScan(IPAContext &context)
+ {
+ 	if (!context.configuration.focus.available)
+@@ -117,14 +145,30 @@
+ 		af.scanEnd = std::min(focus.max, af.position + 2 * localStep);
+ 		af.scanStep = localStep;
+ 		af.settleSamples = 0;
++
++		/*
++		 * The local scan is centred on the current position, not on
++		 * the grid start, so build it explicitly.
++		 */
++		scanPositions_.clear();
++		for (int32_t delta = 0; delta <= 2 * localStep;
++		     delta += localStep) {
++			if (af.position - delta >= af.scanStart)
++				scanPositions_.push_back(af.position - delta);
++			if (delta && af.position + delta <= af.scanEnd)
++				scanPositions_.push_back(af.position + delta);
++		}
++		scanIndex_ = 0;
+ 	} else {
+ 		af.scanStart = focus.min;
+ 		af.scanEnd = focus.max;
+ 		af.scanStep = focus.coarseStep;
+ 		af.settleSamples = 1;
++		buildScanPositions(af.position, af.scanStart, af.scanEnd,
++				   af.scanStep);
+ 	}
+ 
+-	af.position = af.scanStart;
++	af.position = scanPositions_.front();
+ 	af.bestPosition = af.position;
+ 	af.bestSharpness = 0;
+ 	af.sharpnessSum = 0;
+@@ -134,7 +178,8 @@
+ 
+ 	LOG(IPASoftIspAf, Debug)
+ 		<< (local ? "Starting local" : "Starting full")
+-		<< " autofocus scan " << af.scanStart << "-" << af.scanEnd;
++		<< " autofocus scan " << af.scanStart << "-" << af.scanEnd
++		<< " from " << af.position;
+ }
+ 
+ void Af::queueRequest(IPAContext &context,
+@@ -223,9 +268,11 @@
+ 		return;
+ 	}
+ 
++	int32_t pos = scanPositions_[scanIndex_];
++
+ 	LOG(IPASoftIspAf, Debug)
+ 		<< (af.fineScan ? "Fine" : "Coarse")
+-		<< " focus sample at " << af.position
++		<< " focus sample at " << pos
+ 		<< " (sharpness " << sharpness << ")";
+ 
+ 	af.sharpnessSum += sharpness;
+@@ -233,11 +280,11 @@
+ 
+ 	if (sharpness > af.bestSharpness) {
+ 		af.bestSharpness = sharpness;
+-		af.bestPosition = af.position;
++		af.bestPosition = pos;
+ 	}
+ 
+-	if (af.position + af.scanStep <= af.scanEnd) {
+-		af.position += af.scanStep;
++	if (++scanIndex_ < scanPositions_.size()) {
++		af.position = scanPositions_[scanIndex_];
+ 		/* The VCM needs a full stats frame to settle after moving. */
+ 		af.settleSamples = 1;
+ 		return;
+@@ -251,7 +298,9 @@
+ 		af.scanEnd = std::min(context.configuration.focus.max,
+ 				      af.bestPosition + radius);
+ 		af.scanStep = context.configuration.focus.fineStep;
+-		af.position = af.scanStart;
++		buildScanPositions(af.bestPosition, af.scanStart, af.scanEnd,
++				   af.scanStep);
++		af.position = scanPositions_.front();
+ 		af.bestSharpness = 0;
+ 		af.settleSamples = 1;
+ 		return;
+--- a/src/ipa/softisp/algorithms/af.h	2026-12-08 12:48:01.927679213 -0500
++++ b/src/ipa/softisp/algorithms/af.h	2026-12-08 12:48:01.930333158 -0500
+@@ -5,6 +5,8 @@
+ 
+ #pragma once
+ 
++#include <vector>
++
+ #include "algorithm.h"
+ 
+ namespace libcamera {
+@@ -26,9 +28,14 @@
+ 
+ private:
+ 	void startScan(IPAContext &context);
++	void buildScanPositions(int32_t center, int32_t min, int32_t max,
++				int32_t step);
+ 	void processScan(IPAContext &context, uint64_t sharpness);
+ 	void trackExposure(IPAContext &context, const IPAFrameContext &frameContext);
+ 	float normalizedPosition(const IPAContext &context) const;
++
++	std::vector<int32_t> scanPositions_;
++	size_t scanIndex_ = 0;
+ };
+ 
+ } /* namespace ipa::softisp::algorithms */

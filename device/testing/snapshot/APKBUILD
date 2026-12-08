@@ -2,7 +2,7 @@
 maintainer="team/gnome <achill@achill.org>"
 pkgname=snapshot
 pkgver=51.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Take pictures and videos"
 url="https://gitlab.gnome.org/GNOME/snapshot"
 arch="all"
@@ -37,6 +37,7 @@ source="https://download.gnome.org/sources/snapshot/${pkgver%%.*}/snapshot-$pkgv
 	cargo-auditable.patch
 	rustix.patch
 	0001-aperture-rotate-viewfinder.patch
+	0002-aperture-camera-names.patch
 	"
 options="net" # cargo fetch for rustix update
 
@@ -67,4 +68,5 @@ sha512sums="
 236fdfe1f2c91ce4d24e9823c1d9d9448171f10065d4608ce0a0c9a003d48666dff98f458980aa1567ecb090c75be754de25fd845ad330d4d8fea2b20aed1d7a  cargo-auditable.patch
 184259b7c8a007ea3d319dc36e877d0d4e0ca19fdca8d28adb83f9fdef28b8da8c37b06e5fca6bfecffa7ef428b733633b602d10337f86ce233651e16ace952b  rustix.patch
 dbe9021b461c3fde21bdaf1ce467f54a934e14cb2390732fee22b53062fb310e11774a100d93aa698af1f3745be0ab5ab622f1bbd087689ce1cd2f54692f7409  0001-aperture-rotate-viewfinder.patch
+1849b42233d310af6d0f8cf38744ca9661666cadc4c842ca1b31755da86202b9d708d1dc48aa53a29285344bb0b319c7c5f14545d14cf9049cd39dc2a0f0ac4f  0002-aperture-camera-names.patch
 "

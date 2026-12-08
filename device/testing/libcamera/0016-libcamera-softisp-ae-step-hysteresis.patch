@@ -1,0 +1,62 @@
+--- a/src/ipa/softisp/algorithms/agc.cpp
++++ b/src/ipa/softisp/algorithms/agc.cpp
+@@ -144,15 +144,19 @@
+ 	int32_t steps = 0;
+ 
+ 	if (flickerLines) {
+-		double idealExposure = idealTotal / again;
+-		steps = static_cast<int32_t>(
+-			std::lround(idealExposure / flickerLines));
++		/*
++		 * Keep the current flicker-safe exposure step and let gain do
++		 * the fine adjustment.  Re-rounding the step every frame made
++		 * the exposure jump between two and three periods (a 33%
++		 * brightness step) whenever the scene crossed the midpoint.
++		 */
+ 		minSteps = std::max(1, (cfg.exposureMin +
+ 					static_cast<int32_t>(flickerLines) - 1) /
+ 					  static_cast<int32_t>(flickerLines));
+ 		maxSteps = std::max(minSteps, cfg.exposureMax /
+ 						    static_cast<int32_t>(flickerLines));
+-		steps = std::clamp(steps, minSteps, maxSteps);
++		steps = std::clamp(exposure / static_cast<int32_t>(flickerLines),
++				   minSteps, maxSteps);
+ 		newExposure = steps * static_cast<int32_t>(flickerLines);
+ 	} else {
+ 		newExposure = static_cast<int32_t>(std::lround(idealTotal / again));
+@@ -162,17 +166,17 @@
+ 	newGain = idealTotal / newExposure;
+ 
+ 	/*
+-	 * If the gain would clip, spend the exposure headroom instead.  In a
+-	 * dim room the 30 fps mode tops out at three flicker periods; without
+-	 * this the controller sat at two periods and maximum gain and still
+-	 * rendered a dark image.
++	 * Only change the exposure step when gain runs out of range.  This
++	 * keeps the coarse flicker-safe step stable and the total light
++	 * continuous through gain.
+ 	 */
+ 	if (flickerLines) {
+-		if (newGain > cfg.againMax && steps < maxSteps) {
++		while (newGain > cfg.againMax && steps < maxSteps) {
+ 			steps++;
+ 			newExposure = steps * static_cast<int32_t>(flickerLines);
+ 			newGain = idealTotal / newExposure;
+-		} else if (newGain < cfg.againMin && steps > minSteps) {
++		}
++		while (newGain < cfg.againMin && steps > minSteps) {
+ 			steps--;
+ 			newExposure = steps * static_cast<int32_t>(flickerLines);
+ 			newGain = idealTotal / newExposure;
+--- a/src/ipa/softisp/algorithms/af.cpp
++++ b/src/ipa/softisp/algorithms/af.cpp
+@@ -232,7 +232,8 @@
+ 
+ 	if (af.position + af.scanStep <= af.scanEnd) {
+ 		af.position += af.scanStep;
+-		af.settleSamples = af.fineScan ? 0 : 1;
++		/* The VCM needs a full stats frame to settle after moving. */
++		af.settleSamples = 1;
+ 		return;
+ 	}
+ 

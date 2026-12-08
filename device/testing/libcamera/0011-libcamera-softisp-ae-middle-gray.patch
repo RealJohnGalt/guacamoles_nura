@@ -1,0 +1,18 @@
+--- a/src/ipa/softisp/algorithms/agc.cpp
++++ b/src/ipa/softisp/algorithms/agc.cpp
+@@ -27,10 +27,12 @@
+ static constexpr unsigned int kExposureBinsCount = 5;
+ 
+ /*
+- * The exposure is optimal when the mean sample value of the histogram is
+- * in the middle of the range.
++ * Target 18% linear reflectance (middle gray).  The preview applies an
++ * sRGB gamma, so a 50% linear target renders at about 73% and clips;
++ * the old middle-of-the-range target kept the sensor at maximum
++ * exposure/gain and saturated the image.
+  */
+-static constexpr float kExposureOptimal = kExposureBinsCount / 2.0;
++static constexpr float kExposureOptimal = 0.9f;
+ 
+ /*
+  * This implements the hysteresis for the exposure adjustment.
