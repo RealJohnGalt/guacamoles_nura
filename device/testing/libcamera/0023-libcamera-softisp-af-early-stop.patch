@@ -1,0 +1,18 @@
+--- a/src/ipa/softisp/algorithms/af.cpp	2026-12-08 14:24:31.410946516 -0500
++++ b/src/ipa/softisp/algorithms/af.cpp	2026-12-08 14:24:31.411491481 -0500
+@@ -283,6 +283,15 @@
+ 		af.bestPosition = pos;
+ 	}
+ 
++	/*
++	 * Stop a stage once the curve has clearly fallen away from the
++	 * peak.  The centre-out order would otherwise keep sampling the
++	 * far end of the lens range after the peak, which is slow and
++	 * racks the lens visibly.
++	 */
++	if (af.sharpnessCount >= 3 && sharpness * 2 < af.bestSharpness)
++		scanIndex_ = scanPositions_.size();
++
+ 	if (++scanIndex_ < scanPositions_.size()) {
+ 		af.position = scanPositions_[scanIndex_];
+ 		/* The VCM needs a full stats frame to settle after moving. */

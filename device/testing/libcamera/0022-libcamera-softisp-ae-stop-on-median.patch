@@ -1,0 +1,63 @@
+--- a/src/ipa/softisp/algorithms/agc.cpp	2026-12-08 14:24:31.409838435 -0500
++++ b/src/ipa/softisp/algorithms/agc.cpp	2026-12-08 14:24:31.410396131 -0500
+@@ -42,13 +42,6 @@
+ static constexpr float kHighlightOptimal = 4.2f;
+ 
+ /*
+- * Weight of the highlight limit.  A small bright window must not
+- * dominate the exposure of a dark subject, so the highlight error is
+- * only a soft correction once the median is reasonably exposed.
+- */
+-static constexpr float kHighlightWeight = 0.25f;
+-
+-/*
+  * This implements the hysteresis for the exposure adjustment.
+  * It is small enough to have the exposure close to the optimal, and is big
+  * enough to prevent the exposure from wobbling around the optimal value.
+@@ -108,22 +101,29 @@
+ 	const int32_t oldExposure = exposure;
+ 	const double oldAgain = again;
+ 
+-	double error = kExposureOptimal - exposureMSV;
++	double medianError = kExposureOptimal - exposureMSV;
+ 	double highlightError = kHighlightOptimal - highlightMSV;
++	double error = medianError;
+ 
+ 	/*
+-	 * Protect the highlights with a soft penalty instead of letting a
+-	 * small bright window take over the whole exposure.  Below half of
+-	 * the median target, expose for the subject and let the window
+-	 * clip; above that, blend in the highlight error.
++	 * Stop as soon as the median is within the deadband.  A clipped
++	 * highlight must not keep the loop adjusting every frame: on the
++	 * IMX586 each exposure/gain write can produce a dark frame, and a
++	 * persistent highlight penalty turns that into a visible 4-frame
++	 * flicker.
+ 	 */
+-	if (highlightError < 0.0 && exposureMSV > kExposureOptimal * 0.5)
+-		error += kHighlightWeight * highlightError;
+-
+-	if (std::abs(error) <= kExposureSatisfactory)
++	if (std::abs(medianError) <= kExposureSatisfactory)
+ 		return false;
+ 
+ 	/*
++	 * When the scene is too bright, let the highlight limit pull the
++	 * exposure down.  When it is too dark, expose for the subject and
++	 * let a small bright window clip.
++	 */
++	if (medianError < 0.0 && highlightError < error)
++		error = highlightError;
++
++	/*
+ 	 * Compute a proportional correction factor. The sign of the error
+ 	 * determines the direction: positive error means too dark (increase),
+ 	 * negative means too bright (decrease).
+@@ -236,6 +236,7 @@
+ 		<< "exposureMSV " << exposureMSV
+ 		<< " highlightMSV " << highlightMSV
+ 		<< " error " << error
++		<< " medianError " << medianError
+ 		<< " highlightError " << highlightError
+ 		<< " factor " << factor
+ 		<< " applied " << oldExposure << "/" << oldAgain
