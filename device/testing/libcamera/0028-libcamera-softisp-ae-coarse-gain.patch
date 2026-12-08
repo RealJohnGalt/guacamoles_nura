@@ -1,0 +1,49 @@
+--- a/src/ipa/softisp/algorithms/agc.cpp	2026-12-08 15:48:37.933296794 -0500
++++ b/src/ipa/softisp/algorithms/agc.cpp	2026-12-08 16:32:39.706153412 -0500
+@@ -221,6 +221,46 @@
+ 				newExposure = steps * flicker;
+ 				newGain = idealTotal / newExposure;
+ 			}
++
++			/*
++			 * Coarse-gain sensors (e.g. the telephoto S5K3M5 with
++			 * integer gain codes 1..16) quantize a fractional gain
++			 * request back to the currently applied code.  Without
++			 * this the loop recomputes the same sub-threshold
++			 * request forever and the telephoto AE never converges.
++			 * If the quantized gain equals the applied gain, move
++			 * the exposure by one flicker step instead (or to the
++			 * next gain code at the exposure limit).
++			 */
++			if (context.camHelper) {
++				double qGain = context.camHelper->quantizeGain(newGain, nullptr);
++				if (qGain == oldAgain) {
++					bool stepped = false;
++					if (error > 0.0 && steps < maxSteps) {
++						steps++;
++						stepped = true;
++					} else if (error < 0.0 && steps > minSteps) {
++						steps--;
++						stepped = true;
++					} else if (error > 0.0) {
++						newGain = context.camHelper->gain(
++							context.camHelper->gainCode(newGain) + 1);
++						qGain = newGain;
++					} else if (error < 0.0) {
++						uint32_t code = context.camHelper->gainCode(newGain);
++						if (code > 0) {
++							newGain = context.camHelper->gain(code - 1);
++							qGain = newGain;
++						}
++					}
++					if (stepped) {
++						newExposure = steps * flicker;
++						newGain = idealTotal / newExposure;
++						qGain = context.camHelper->quantizeGain(newGain, nullptr);
++					}
++				}
++				newGain = qGain;
++			}
+ 		}
+ 	} else {
+ 		newExposure = static_cast<int32_t>(std::lround(idealTotal / again));

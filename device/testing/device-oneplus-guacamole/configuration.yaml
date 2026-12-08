@@ -1,8 +1,0 @@
-version: 1
-configuration:
-  software_isp:
-    # The EGL debayer drops every fourth output frame on this device's
-    # FD640 GPU (near-black buffers).  The CPU debayer is stable; use
-    # four worker threads so the 1280x720 preview keeps up.
-    mode: cpu
-    threads: 4

@@ -2,7 +2,7 @@
 maintainer="team/gnome <achill@achill.org>"
 pkgname=snapshot
 pkgver=51.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Take pictures and videos"
 url="https://gitlab.gnome.org/GNOME/snapshot"
 arch="all"
@@ -38,6 +38,7 @@ source="https://download.gnome.org/sources/snapshot/${pkgver%%.*}/snapshot-$pkgv
 	rustix.patch
 	0001-aperture-rotate-viewfinder.patch
 	0002-aperture-camera-names.patch
+	0003-aperture-full-resolution-stills.patch
 	"
 options="net" # cargo fetch for rustix update
 
@@ -69,4 +70,5 @@ sha512sums="
 184259b7c8a007ea3d319dc36e877d0d4e0ca19fdca8d28adb83f9fdef28b8da8c37b06e5fca6bfecffa7ef428b733633b602d10337f86ce233651e16ace952b  rustix.patch
 dbe9021b461c3fde21bdaf1ce467f54a934e14cb2390732fee22b53062fb310e11774a100d93aa698af1f3745be0ab5ab622f1bbd087689ce1cd2f54692f7409  0001-aperture-rotate-viewfinder.patch
 1849b42233d310af6d0f8cf38744ca9661666cadc4c842ca1b31755da86202b9d708d1dc48aa53a29285344bb0b319c7c5f14545d14cf9049cd39dc2a0f0ac4f  0002-aperture-camera-names.patch
+9d855ba592ffebfe8c82914d32f33161f9e6ef428b5c7bc2a40fcba385e98bb86ef47a9cc224e75cf71842488b69b518625eeaf8b51734c8bd495018ce55d374  0003-aperture-full-resolution-stills.patch
 "

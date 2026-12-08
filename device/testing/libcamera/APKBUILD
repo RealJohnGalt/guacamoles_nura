@@ -5,7 +5,7 @@ maintainer="Robert Mader <robert.mader@collabora.com>"
 pkgname=libcamera
 _pkgver=0.8.0
 pkgver=9999$_pkgver
-pkgrel=23
+pkgrel=34
 pkgdesc="Linux camera framework"
 url="https://libcamera.org/"
 arch="all"
@@ -88,6 +88,10 @@ source="https://gitlab.freedesktop.org/camera/libcamera/-/archive/v$_pkgver/libc
 	0021-libcamera-softisp-af-center-out.patch
 	0022-libcamera-softisp-ae-stop-on-median.patch
 	0023-libcamera-softisp-af-early-stop.patch
+	0024-libcamera-softisp-egl-output-cache.patch
+	0025-libcamera-egl-keep-image-alive.patch
+	0027-libcamera-softisp-ae-agc-zero-fix.patch
+	0028-libcamera-softisp-ae-coarse-gain.patch
 	qcam.desktop
 	$_tuning_files
 	"
@@ -217,6 +221,10 @@ b23709cf93e4cf33f088addf16a0e30e44594d9f2920dce32c284d6737945a2e48b58626c1cf30a1
 7d131bea759daa1a483f201a9078e9f885422d9e0b6c2ebe0e06003f195085e47207e30adfea010ea8f70a2109594fe538ee5c14c3fe1a33cad36b21d5af64cd  0021-libcamera-softisp-af-center-out.patch
 10abba08f8c498a0bf81bbc74e43f9ba691882133a3ddedb55d90e3832cb33fbfa10b255c390e95470ad97bdb46e8d57f8cdb6d95401de762e28302965118374  0022-libcamera-softisp-ae-stop-on-median.patch
 565e8126ca2630c5a4ba5a9dae1ab1a7b377e61ac6e8012a66b6d249691ce508837e95edba67b833e63d78ae645000b61889c724368f3f8b952c0e0617c9a493  0023-libcamera-softisp-af-early-stop.patch
+5b3336c7c798e86ac13ada92ed452f9151da780231bee251e2e36770e7b723a46cbcfc9a4531a6a9cbdaa5201b7ec4bcba0d2fdb56c16f471db937170fcb9408  0024-libcamera-softisp-egl-output-cache.patch
+71f0d5569136598a07eedfdc3744cf6fcc4869cb974ba6a3393a07450564cdf645c9160d7edec4187cd9c2987362c2f61ef560f3b1d06d775f0554aca0a303cd  0025-libcamera-egl-keep-image-alive.patch
+3f86772b8671eeb90ebe7757c90d408b08548ab19769c9dc4131c5ab7763146c23e5999e3ae0adb829dd55db299d6c35365c7a819ebb536c93a94d6897d25da4  0027-libcamera-softisp-ae-agc-zero-fix.patch
+8c14c1829340f3be0560d61e5b2dd8ed38fcbc9109c6b5984a269c24c0f95ce0cbd5361f0994ccc1eb7e56e23667f9831490370e80d934396f5c7c90add8c72a  0028-libcamera-softisp-ae-coarse-gain.patch
 22167a4eceb6d1b40b0b7c45fdf116c71684f5340de7f767535cb8e160ad9d2ae0f00cb3d461f73a344520a48a4641cf46226841d78bee06bfbfd2a91337f754  qcam.desktop
 926933ed5aa6bc005471d8ddbbf49afaeb5034ac776c78bcba6655adc05b68be858923aac7887f8a8451a424113ed4d11c78856229a728abf031ebe747684e14  hi846.yaml
 4942edd551dcf51630246f71e600c17760d3574d5d45e5530d6cfeefe2c9ab1a812fbe220f8e89d92e19a499c592b2507c801ca4eb74cd15fcecb60bff5c650b  imx355.yaml

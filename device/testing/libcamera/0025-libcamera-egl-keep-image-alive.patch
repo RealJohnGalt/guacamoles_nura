@@ -1,0 +1,17 @@
+--- a/src/libcamera/egl.cpp	2026-12-08 15:03:22.033107270 -0500
++++ b/src/libcamera/egl.cpp	2026-12-08 15:03:22.033580295 -0500
+@@ -222,7 +222,13 @@
+ 
+ 	// Generate texture with filter semantics
+ 	vtable_.glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, image);
+-	vtable_.eglDestroyImageKHR(display_, image);
++	/*
++	 * Keep the EGLImage alive as long as the texture references it.
++	 * Destroying it here leaves the texture pointing at freed driver
++	 * state; the FD640 then produced a near-black frame every fourth
++	 * output buffer.  The texture and framebuffer live for the whole
++	 * camera session, so the image must do the same.
++	 */
+ 
+ 	// Nearest filtering
+ 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);

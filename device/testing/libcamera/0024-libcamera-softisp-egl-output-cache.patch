@@ -1,0 +1,26 @@
+--- a/src/libcamera/software_isp/debayer_egl.cpp	2026-12-08 15:10:46.284010024 -0500
++++ b/src/libcamera/software_isp/debayer_egl.cpp	2026-12-08 15:10:46.284652850 -0500
+@@ -359,8 +359,21 @@
+ 			  Rectangle(window_.width / 4, window_.height / 4,
+ 				    window_.width / 2, window_.height / 2));
+ 
+-	inputBufferCount_ = inputCfg.bufferCount;
+-	outputBufferCount_ = outputCfg.bufferCount;
++	/*
++	 * Match the output cache headroom: the camera pipeline can keep
++	 * more input buffers in flight than the stream configuration
++	 * advertises, and evicting an input eGLImage while the GPU still
++	 * reads it produced the every-fourth near-black frame.
++	 */
++	inputBufferCount_ = inputCfg.bufferCount + 4;
++	/*
++	 * The camera pipeline can keep more buffers in flight than the
++	 * stream configuration advertises.  Size the EGL output cache with
++	 * headroom so a recycled buffer never evicts an eGLImage that the
++	 * GPU is still writing; without it the FD640 produced a near-black
++	 * frame every fourth frame.
++	 */
++	outputBufferCount_ = outputCfg.bufferCount + 4;
+ 
+ 	return 0;
+ }

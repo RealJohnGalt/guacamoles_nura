@@ -4,7 +4,7 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=80
+pkgrel=81
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -73,7 +73,6 @@ source="
 	guacamole-modem-ready.service
 	guacamole-modem-ready.timer
 	guacamole-camera.conf
-	configuration.yaml
 	msm.conf
 	91-guacamole-ufs.rules
 	50-oomd.conf
@@ -96,8 +95,6 @@ package() {
 
 	# libcamera: the EGL debayer drops every fourth output frame on this
 	# device's FD640 GPU; use the stable CPU debayer with four threads.
-	install -Dm644 "$srcdir/configuration.yaml" \
-		"$pkgdir/etc/libcamera/configuration.yaml"
 
 	# Enable WoWLAN (magic + disconnect) by default (NM connection default).
 	install -Dm644 "$srcdir/90-wifi-wowlan.conf" \
@@ -314,7 +311,6 @@ c7fb82013cb3752c2371a5448e6b699beb167fa0219e8902b806b018ef0d89355ab3b61a6f70815c
 d2b9cf27a9cd396aed8b894a7ed16d13bad9d4f2d59fde6589187b7659855ca76bb0e291ef56a445ac16dee08112f50d5190567ba447f2265e14ba8b898a0501  guacamole-modem-ready.service
 fd1852a8703fda889cf1c5d9acdf1d4fc341b0b18b8526521c47dae5c0939db10a384902f7972bc53490f8676fe27ab9c504731e0ca2bd3655e20b73eeae3a31  guacamole-modem-ready.timer
 63c17e9f3889f86c68bc0a0fba50ab53743c4a8bb6d5521d06483782c2b1fc7bfcbc1742f60e05a3a1b5ac1f404ec6e14d95aef9a261a7ef21595604f3d91e25  guacamole-camera.conf
-b34a1fab0b4cb00110db34c5849806bf0612411e11e18b44ac2feb6eaf57070a521890bd06a9bd88de8571c8201cf72e6a8a4339c02b4f04cb55853a88505041  configuration.yaml
 68b433fcc367507705de5b88779a2580ddcb0bdfd67006e2e6048ba3bbc1bcb71fc61fa4096220fb6bfb5d63a92d131e172bf8e1cf461e340ce3f67d6cc033b6  msm.conf
 0e7180793aac2054f0b61157d02831127f41f21fd884679b5f21691bd222638586e898308307863db2bf314cfce62b49cfda24a93dd7f0f8e6aabe852ecaa497  91-guacamole-ufs.rules
 79694ec2baf645a29127ce49cd37b04e75c55e8a87e3beb6d93c09b34448e8306a93a4d7c47026b1bfa407775726b0b08f5cb8bd03301ac4fdf2030265d373db  50-oomd.conf

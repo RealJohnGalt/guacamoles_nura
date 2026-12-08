@@ -1,0 +1,39 @@
+--- a/aperture/src/viewfinder.rs	2026-12-08 15:48:48.044199772 -0500
++++ b/aperture/src/viewfinder.rs	2026-12-08 16:04:05.195585857 -0500
+@@ -1347,6 +1347,36 @@
+             capsfilter.set_property("caps", &caps);
+         }
+ 
++        /*
++         * Still images at the sensor's full resolution.  The preview
++         * caps above are capped at 1080p for performance; without an
++         * explicit image-capture-caps camerabin would save stills at
++         * the preview size instead of e.g. 4000x3000 on the main
++         * camera.
++         */
++        if let Some(caps) = camera.caps() {
++            let mut best: Option<(i32, gst::Structure)> = None;
++            for structure in caps.iter() {
++                let Ok(width) = structure.get::<i32>("width") else {
++                    continue;
++                };
++                let Ok(height) = structure.get::<i32>("height") else {
++                    continue;
++                };
++                let area = width.saturating_mul(height);
++                if best.as_ref().is_none_or(|(a, _)| area > *a) {
++                    best = Some((area, structure.to_owned()));
++                }
++            }
++            if let Some((_, structure)) = best {
++                let mut full_caps = gst::Caps::new_empty();
++                full_caps.merge_structure(structure);
++                imp.camerabin()
++                    .set_property("image-capture-caps", &full_caps);
++                log::debug!("Still image caps: {full_caps}");
++            }
++        }
++
+         let is_front_camera = !matches!(camera.location(), crate::CameraLocation::Back);
+         imp.is_front_camera.set(is_front_camera);
+ 

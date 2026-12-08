@@ -1,0 +1,60 @@
+--- a/src/ipa/softisp/algorithms/agc.cpp	2026-12-08 15:42:03.421492382 -0500
++++ b/src/ipa/softisp/algorithms/agc.cpp	2026-12-08 15:42:00.792364633 -0500
+@@ -111,9 +111,18 @@
+ 	 * IMX586 each exposure/gain write can produce a dark frame, and a
+ 	 * persistent highlight penalty turns that into a visible 4-frame
+ 	 * flicker.
+-	 */
+-	if (std::abs(medianError) <= kExposureSatisfactory)
++	 *
++	 * frameContext.agc must still be populated with the currently
++	 * applied values: processStats() queues whatever is in
++	 * frameContext.agc as the next sensor controls, so returning
++	 * without setting it would queue Exposure=0/Gain=0 and produce a
++	 * dark frame every stats cycle once the AE has settled.
++	 */
++	if (std::abs(medianError) <= kExposureSatisfactory) {
++		frameContext.agc.exposure = exposure;
++		frameContext.agc.gain = again;
+ 		return false;
++	}
+ 
+ 	/*
+ 	 * When the scene is too bright, let the highlight limit pull the
+@@ -311,6 +320,8 @@
+ 	if (!histogramSize) {
+ 		LOG(IPASoftIspExposure, Debug)
+ 			<< "Not adjusting exposure due to empty histogram";
++		frameContext.agc.exposure = context.activeState.agc.exposure;
++		frameContext.agc.gain = context.activeState.agc.again;
+ 		return;
+ 	}
+ 
+@@ -319,6 +330,8 @@
+ 	if (!total) {
+ 		LOG(IPASoftIspExposure, Debug)
+ 			<< "Not adjusting exposure due to an empty histogram";
++		frameContext.agc.exposure = context.activeState.agc.exposure;
++		frameContext.agc.gain = context.activeState.agc.again;
+ 		return;
+ 	}
+ 
+--- a/src/ipa/softisp/softisp.cpp	2026-12-08 15:42:03.422120398 -0500
++++ b/src/ipa/softisp/softisp.cpp	2026-12-08 15:42:00.793319342 -0500
+@@ -315,6 +315,16 @@
+ 		algo->process(context_, frame, frameContext, stats_, metadata);
+ 	metadataReady.emit(frame, metadata);
+ 
++	/*
++	 * Defensive: an algorithm that returns without setting
++	 * frameContext.agc must not queue zero exposure/gain.  Fall back
++	 * to the values that were applied to this frame.
++	 */
++	if (!frameContext.agc.exposure) {
++		frameContext.agc.exposure = frameContext.sensor.exposure;
++		frameContext.agc.gain = frameContext.sensor.gain;
++	}
++
+ 	ControlList ctrls(context_.sensorControls);
+ 	agc::prepareControls(ctrls, context_.camHelper.get(),
+ 			     frameContext.agc.exposure, frameContext.agc.gain);
