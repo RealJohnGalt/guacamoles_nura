@@ -1,0 +1,173 @@
+--- a/src/ipa/softisp/algorithms/agc.cpp	2026-12-08 16:46:10.978750876 -0500
++++ b/src/ipa/softisp/algorithms/agc.cpp	2026-12-08 16:46:10.979442603 -0500
+@@ -68,7 +68,7 @@
+  * Maximum multiplicative step per AGC update, to bound the correction when
+  * the scene changes dramatically.
+  */
+-static constexpr float kExpMaxStep = 0.20;
++static constexpr float kExpMaxStep = 0.50;
+ 
+ /* The applied controls from DelayedControls are the feedback basis. */
+ static constexpr unsigned int kAgcUpdateInterval = 1;
+--- a/src/ipa/softisp/algorithms/af.cpp	2026-12-08 16:46:10.976374023 -0500
++++ b/src/ipa/softisp/algorithms/af.cpp	2026-12-08 16:46:10.976863768 -0500
+@@ -13,7 +13,12 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <filesystem>
++#include <fstream>
++#include <optional>
+ #include <stdint.h>
++#include <string>
++#include <utility>
+ 
+ #include <linux/v4l2-controls.h>
+ 
+@@ -90,6 +95,97 @@
+ 	return 0;
+ }
+ 
++/*
++ * Stock focus tables (DAC -> dioptre) extracted from the vendor
++ * chromatix blobs (focusEntries).  Dioptre decreases as DAC increases.
++ * The last main-table entry is non-monotonic in the blob and is
++ * clamped to its predecessor.
++ */
++static const std::pair<int32_t, double> kFocusTableMain[] = {
++	{ 6, 0.7931 }, { 29, 0.7931 }, { 52, 0.5577 }, { 75, 0.4667 },
++	{ 98, 0.4184 }, { 121, 0.3884 }, { 144, 0.3681 }, { 167, 0.3533 },
++	{ 190, 0.3421 }, { 213, 0.3333 }, { 236, 0.3263 }, { 259, 0.3205 },
++	{ 282, 0.3156 }, { 305, 0.3115 }, { 328, 0.3079 }, { 351, 0.3048 },
++	{ 374, 0.3021 }, { 399, 0.3021 },
++};
++static const std::pair<int32_t, double> kFocusTableTele[] = {
++	{ 4, 0.8519 }, { 27, 0.8519 }, { 50, 0.6000 }, { 73, 0.5068 },
++	{ 96, 0.4583 }, { 119, 0.4286 }, { 142, 0.4085 }, { 165, 0.3939 },
++	{ 188, 0.3830 }, { 211, 0.3744 }, { 234, 0.3675 }, { 257, 0.3619 },
++	{ 280, 0.3571 }, { 303, 0.3531 }, { 326, 0.3497 }, { 349, 0.3467 },
++	{ 372, 0.3441 }, { 399, 0.3441 },
++};
++
++static int32_t dioptreToDac(double dioptre,
++			    const std::pair<int32_t, double> *table, size_t n,
++			    int32_t dacMin, int32_t dacMax)
++{
++	if (dioptre >= 1000.0 / 50.0)
++		return dacMin;
++	if (dioptre <= table[n - 1].second)
++		return dacMax;
++	if (dioptre >= table[0].second)
++		return dacMin;
++
++	for (size_t i = 1; i < n; i++) {
++		if (dioptre > table[i].second)
++			continue;
++		double d0 = table[i - 1].second, d1 = table[i].second;
++		int32_t c0 = table[i - 1].first, c1 = table[i].first;
++		if (d0 == d1)
++			return c1;
++		double t = (dioptre - d0) / (d1 - d0);
++		return std::clamp(static_cast<int32_t>(std::lround(c0 + t * (c1 - c0))),
++				  dacMin, dacMax);
++	}
++	return dacMax;
++}
++
++static std::optional<int> readLaserDistanceMm()
++{
++	std::error_code ec;
++	for (const auto &entry :
++	     std::filesystem::directory_iterator("/sys/bus/iio/devices", ec)) {
++		if (!entry.is_directory(ec))
++			continue;
++		std::ifstream nameFile(entry.path() / "name");
++		std::string name;
++		if (!std::getline(nameFile, name) || name != "vl53l1x")
++			continue;
++		std::ifstream distFile(entry.path() / "in_distance_raw");
++		int mm = 0;
++		if (distFile >> mm && mm >= 50 && mm <= 8000)
++			return mm;
++		return std::nullopt;
++	}
++	return std::nullopt;
++}
++
++bool Af::laserSeedDac(IPAContext &context, int32_t &dac)
++{
++	auto distMm = readLaserDistanceMm();
++	if (!distMm)
++		return false;
++
++	const double dioptre = 1000.0 / *distMm;
++	const auto &focus = context.configuration.focus;
++	const std::string &model = context.sensorInfo.model;
++
++	if (model == "s5k3m5") {
++		dac = dioptreToDac(dioptre, kFocusTableTele,
++				   std::size(kFocusTableTele),
++				   focus.min, focus.max);
++	} else {
++		dac = dioptreToDac(dioptre, kFocusTableMain,
++				   std::size(kFocusTableMain),
++				   focus.min, focus.max);
++	}
++
++	LOG(IPASoftIspAf, Info) << "Laser AF seed: distance " << *distMm
++				<< "mm dioptre " << dioptre << " -> DAC " << dac;
++	return true;
++}
++
+ void Af::buildScanPositions(int32_t center, int32_t min, int32_t max,
+ 			    int32_t step)
+ {
+@@ -160,12 +256,32 @@
+ 		}
+ 		scanIndex_ = 0;
+ 	} else {
+-		af.scanStart = focus.min;
+-		af.scanEnd = focus.max;
+-		af.scanStep = focus.coarseStep;
+-		af.settleSamples = 1;
+-		buildScanPositions(af.position, af.scanStart, af.scanEnd,
+-				   af.scanStep);
++		int32_t seed = 0;
++		if (laserSeedDac(context, seed)) {
++			/*
++			 * The VL53L1 laser gives the object distance; start
++			 * with a fine scan around the corresponding DAC
++			 * instead of sweeping the whole range.  Mark it
++			 * local so a peak at the edge falls back to a full
++			 * scan via the existing boundary logic.
++			 */
++			const int32_t radius = focus.coarseStep;
++			af.localScan = true;
++			af.fineScan = true;
++			af.scanStart = std::max(focus.min, seed - radius);
++			af.scanEnd = std::min(focus.max, seed + radius);
++			af.scanStep = focus.fineStep;
++			af.settleSamples = 1;
++			buildScanPositions(seed, af.scanStart, af.scanEnd,
++					   af.scanStep);
++		} else {
++			af.scanStart = focus.min;
++			af.scanEnd = focus.max;
++			af.scanStep = focus.coarseStep;
++			af.settleSamples = 1;
++			buildScanPositions(af.position, af.scanStart, af.scanEnd,
++					   af.scanStep);
++		}
+ 	}
+ 
+ 	af.position = scanPositions_.front();
+--- a/src/ipa/softisp/algorithms/af.h	2026-12-08 16:46:10.977597185 -0500
++++ b/src/ipa/softisp/algorithms/af.h	2026-12-08 16:46:10.978237481 -0500
+@@ -27,6 +27,7 @@
+ 		     ControlList &metadata) override;
+ 
+ private:
++	bool laserSeedDac(IPAContext &context, int32_t &dac);
+ 	void startScan(IPAContext &context);
+ 	void buildScanPositions(int32_t center, int32_t min, int32_t max,
+ 				int32_t step);

@@ -3,7 +3,7 @@ maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
 pkgver=7.3.7
-pkgrel=25
+pkgrel=30
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -53,6 +53,7 @@ source="
 	0058-sm8150-boot-panic-timer.patch
 	0059-pinctrl-msm-skip-special-groups.patch
 	0060-media-fix-camera-line-time-and-lens.patch
+	0061-iio-vl53l1x-xshut-gpio.patch
 "
 builddir="$srcdir/linux-$pkgver"
 
@@ -102,7 +103,7 @@ package() {
 
 sha512sums="
 059559fee90cab22a85530deb5c336633be7f710691bf242e05082d48820b8e56c9335cf2e0c87dbadf5fd562fd0c0a2aa2f539931129dc4437e53bf56ace0d6  linux-7.3.7.tar.xz
-9f7a4da2aca9fb95a40dde0470de56b9bca52d5ecddb47f38c211667ac4a85e52dac93005e565809c8937bd2efd842aad52965f7d54752ce6d7c3ff7eb26ad06  config-postmarketos-qcom-sm8150.aarch64
+7f77b0f3378e27236795ee2cbf5fc5d4a8fb48cb561104baf35d4c50fee4b322cfbd3e9a3c5e6481a8e10bb64f7113d987577db57cb6b4228b92d43f87f714a2  config-postmarketos-qcom-sm8150.aarch64
 fafedcf41bc1899dc4839a33422b7755e140aaab6542fd275f26086fd4f5eeafe497cf1b19cdd0482e003cf025c9cd6647f41d711027284b2b19079c0c6e91a4  0001-phase1-rebase-the-guacamole-6.17-bring-up-onto-7.3.7.patch
 3a7ac00da1bb94c6fbd2d720ea9b80409ba03757478f40f2a75a7bbdb5b89b7890c26e5d232194742a394e140488fee9a7059cf0980f140230c270b5b16cf39d  0002-phase1-drop-patch-backup-files.patch
 7af2961580cc3e4a0973d77c983d508539b9a62e2e7a53e4f8627a4bf456ad30486360ce30532550af2817912acd93a07a5f1a1a4c7151624a43301ca7ffccac  0003-wip-6.17-qcom-rpmh-regulator-backport-and-APSS-watch.patch
@@ -126,4 +127,5 @@ ea52f23cfa3b9de65b53af75b7de967c404441ecc4800331a3973436c8bde238be12b5597b700c8d
 de0f4f58811c02bdd338671fbf51deb2baf07983a8dd8aca27b0a90e12ff7a6d7c338c1c05ec13579407368ec2c045931693fc1d0f6571357fc666d0964e4cf6  0058-sm8150-boot-panic-timer.patch
 95d42402015d3b046b2adfc6fc3456a1e1b87a5287a243b23ae640e60aa35be125ab75853a7ee7f5643b5a3c4dd12a465d86e30e503464d7f879c25d433f8a27  0059-pinctrl-msm-skip-special-groups.patch
 2bed3431fc7d6409afab6dad74848bbd6656e1e9bf62a71be08d0b3845a7e434d8627c47b8ca5381ef55a87e56d354bf3dd31fd48925581e9b8cd644a4184325  0060-media-fix-camera-line-time-and-lens.patch
+6551b21992a4f308a3787753c85d3176ac98b9650e88782c5d9bb4d4f09f39fd259659a85763c75db4a61b9c7bf74704bfc55e37b4d82bfa930784913e316b83  0061-iio-vl53l1x-xshut-gpio.patch
 "

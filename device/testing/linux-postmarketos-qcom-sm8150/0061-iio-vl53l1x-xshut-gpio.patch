@@ -1,0 +1,107 @@
+diff --git a/drivers/iio/proximity/vl53l1x-i2c.c b/drivers/iio/proximity/vl53l1x-i2c.c
+index bce238d1b..563bbf435 100644
+--- a/drivers/iio/proximity/vl53l1x-i2c.c
++++ b/drivers/iio/proximity/vl53l1x-i2c.c
+@@ -21,6 +21,7 @@
+ #include <linux/delay.h>
+ #include <linux/dev_printk.h>
+ #include <linux/err.h>
++#include <linux/gpio/consumer.h>
+ #include <linux/i2c.h>
+ #include <linux/interrupt.h>
+ #include <linux/math.h>
+@@ -99,6 +100,7 @@ struct vl53l1x_data {
+ 	struct regmap *regmap;
+ 	struct completion completion;
+ 	struct reset_control *xshut_reset;
++	struct gpio_desc *xshut_gpio;
+ 	enum vl53l1x_distance_mode distance_mode;
+ 	u8 gpio_polarity;
+ 	int irq;
+@@ -197,11 +199,16 @@ static int vl53l1x_wait_data_ready(struct vl53l1x_data *data)
+ {
+ 	unsigned int val;
+ 
+-	/* 1ms poll, 1s timeout covers max timing budgets (per ST Ultra Lite Driver) */
++	/*
++	 * 1ms poll, 3s timeout.  The first ranging cycle after boot
++	 * (VHV calibration in probe) intermittently exceeds 1s on this
++	 * board's CCI bus; reads are bounded by the 200ms timing budget
++	 * in practice.
++	 */
+ 	return regmap_read_poll_timeout(data->regmap,
+ 		VL53L1X_REG_GPIO__TIO_HV_STATUS, val,
+ 		(val & VL53L1X_GPIO__TIO_HV_STATUS_DATA_READY) != data->gpio_polarity,
+-		1 * USEC_PER_MSEC, 1 * USEC_PER_SEC);
++		1 * USEC_PER_MSEC, 3 * USEC_PER_SEC);
+ }
+ 
+ /*
+@@ -275,7 +282,9 @@ static int vl53l1x_chip_init(struct vl53l1x_data *data)
+ 
+ 	ret = vl53l1x_wait_data_ready(data);
+ 	if (ret)
+-		return ret;
++		/* Chip not ready yet (boot timing): retry probe later. */
++		return dev_err_probe(dev, -EPROBE_DEFER,
++				     "VHV calibration timeout, deferring\n");
+ 
+ 	ret = vl53l1x_clear_irq(data);
+ 	if (ret)
+@@ -480,6 +489,11 @@ static int vl53l1x_read_proximity(struct vl53l1x_data *data, int *val)
+ 
+ 	if (FIELD_GET(VL53L1X_RANGE_STATUS_MASK, range_status) !=
+ 	    VL53L1X_RANGE_STATUS_VALID) {
++		dev_info_ratelimited(regmap_get_device(data->regmap),
++				     "range invalid: status=%u raw=0x%x\n",
++				     FIELD_GET(VL53L1X_RANGE_STATUS_MASK,
++					       range_status),
++				     range_status);
+ 		ret = -EIO;
+ 		goto clear_irq;
+ 	}
+@@ -654,6 +668,22 @@ static int vl53l1x_probe(struct i2c_client *client)
+ 		return dev_err_probe(dev, PTR_ERR(data->xshut_reset),
+ 				     "Cannot get reset control\n");
+ 
++	/*
++	 * Boards that wire XSHUT to a plain GPIO (e.g. OnePlus 7 Pro:
++	 * PM8150 GPIO4) instead of a reset controller: release XSHUT so
++	 * the chip boots.  The optional reset above is unused then.
++	 */
++	data->xshut_gpio = devm_gpiod_get_optional(dev, "xshut",
++						   GPIOD_OUT_LOW);
++	if (IS_ERR(data->xshut_gpio))
++		return dev_err_probe(dev, PTR_ERR(data->xshut_gpio),
++				     "Cannot get xshut gpio\n");
++	if (data->xshut_gpio) {
++		/* Hold XSHUT low briefly for a clean power-on reset pulse. */
++		usleep_range(10000, 11000);
++		gpiod_set_value_cansleep(data->xshut_gpio, 1);
++	}
++
+ 	/*
+ 	 * 1.2 ms max boot duration.
+ 	 * Datasheet Section 3.6 "Power up and boot sequence".
+@@ -668,13 +698,17 @@ static int vl53l1x_probe(struct i2c_client *client)
+ 	if (ret)
+ 		return ret;
+ 
+-	/* 50 ms timing budget (per ST Ultra Lite Driver) */
+-	ret = vl53l1x_set_timing_budget(data, 50);
++	/*
++	 * 200 ms timing budget: the 50 ms default cannot range the
++	 * 2-4 m distances a phone camera typically faces (wall/ceiling),
++	 * which reports invalid range status.  AF seeding only needs a
++	 * few Hz here.
++	 */
++	ret = vl53l1x_set_timing_budget(data, 200);
+ 	if (ret)
+ 		return ret;
+ 
+-	/* 50 ms inter-measurement period (per ST Ultra Lite Driver) */
+-	ret = vl53l1x_set_inter_measurement_ms(data, 50);
++	ret = vl53l1x_set_inter_measurement_ms(data, 200);
+ 	if (ret)
+ 		return ret;
+ 

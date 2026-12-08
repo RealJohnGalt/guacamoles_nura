@@ -9,4 +9,5 @@ algorithms:
   - Adjust:
   - Agc:
       flickerPeriod: 8333
+  - Af:
 ...

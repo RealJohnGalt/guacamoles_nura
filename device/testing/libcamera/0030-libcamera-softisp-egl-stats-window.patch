@@ -1,0 +1,23 @@
+--- a/src/libcamera/software_isp/debayer_egl.cpp	2026-12-08 17:53:14.493547510 -0500
++++ b/src/libcamera/software_isp/debayer_egl.cpp	2026-12-08 18:06:10.916974199 -0500
+@@ -351,13 +351,14 @@
+ 	}
+ 
+ 	/*
+-	 * Don't pass x,y from window_ since process() already adjusts for it.
+-	 * Meter and focus on the centre half of the frame so an edge
+-	 * highlight or the background cannot dominate the AGC/AF statistics.
++	 * Meter and focus over the whole sensor frame.
++	 * SwStatsCpu::processFrame() interprets the window in absolute
++	 * sensor coordinates (unlike the CPU debayer, whose threads pass
++	 * window-relative pointers).  A centre crop proved scene-dependent
++	 * (dark desk centres gave MSV 0 on tele/UW), and upstream's
++	 * output-sized top-left window meters an arbitrary corner.
+ 	 */
+-	stats_->setWindow(quadBayer_ ? window_ :
+-			  Rectangle(window_.width / 4, window_.height / 4,
+-				    window_.width / 2, window_.height / 2));
++	stats_->setWindow(quadBayer_ ? window_ : Rectangle(inputCfg.size));
+ 
+ 	/*
+ 	 * Match the output cache headroom: the camera pipeline can keep

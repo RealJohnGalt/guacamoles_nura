@@ -2500,6 +2500,14 @@
 				phandle = <0x569>;
 			};
 
+			laser-pwren-default-state {
+				pins = "gpio26";
+				function = "gpio";
+				drive-strength = <0x02>;
+				bias-disable;
+				phandle = <0x576>;
+			};
+
 			qup-i2c0-default-state {
 				pins = "gpio0", "gpio1";
 				function = "qup0";
@@ -4217,6 +4225,14 @@
 						};
 					};
 				};
+
+				/* Laser ToF (VL53L1), CCI1 master 0: stock fragment@119. */
+				vl53l1@29 {
+					compatible = "st,vl53l1x";
+					reg = <0x29>;
+					vdd-supply = <0x574>;
+					xshut-gpios = <0xd4 0x04 0x00>;
+				};
 			};
 
 			i2c-bus@1 {
@@ -4225,6 +4241,14 @@
 				#address-cells = <0x01>;
 				#size-cells = <0x00>;
 				phandle = <0x545>;
+
+				lens@18 {
+					compatible = "asahi-kasei,ak7374";
+					reg = <0x0c>;
+					vdd-supply = <0x573>;
+					vio-supply = <0x4f>;
+					phandle = <0x572>;
+				};
 
 				/* Ultra-wide rear camera, slot 3: Sony IMX481. */
 				camera@1a {
@@ -4240,6 +4264,7 @@
 					vdig-supply = <0x552>;
 					reset-gpios = <0x4e 0x17 0x01>;
 					vana-enable-gpios = <0xd9 0x02 0x00>;
+					lens-focus = <0x572>;
 					pinctrl-names = "default";
 					pinctrl-0 = <0x563>;
 
@@ -5161,6 +5186,15 @@
 						output-low;
 						input-disable;
 						phandle = <0x56a>;
+					};
+
+					uw-vaf-default-state {
+						pins = "gpio4";
+						function = "normal";
+						power-source = <0x00>;
+						output-low;
+						input-disable;
+						phandle = <0x577>;
 					};
 
 					motor_mode1_default: motor-mode1-default-state {
@@ -7075,6 +7109,32 @@
 		pinctrl-names = "default";
 		pinctrl-0 = <0x568>;
 		phandle = <0x554>;
+	};
+
+	laser-vdd-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "laser_vdd";
+		regulator-min-microvolt = <0x2ab980>;
+		regulator-max-microvolt = <0x2ab980>;
+		gpio = <0x4e 0x1a 0x00>;
+		enable-active-high;
+		vin-supply = <0xe2>;
+		pinctrl-names = "default";
+		pinctrl-0 = <0x576>;
+		phandle = <0x574>;
+	};
+
+	uw-vaf-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "uw_vaf";
+		regulator-min-microvolt = <0x325aa0>;
+		regulator-max-microvolt = <0x325aa0>;
+		gpio = <0xd9 0x04 0x00>;
+		enable-active-high;
+		vin-supply = <0xe2>;
+		pinctrl-names = "default";
+		pinctrl-0 = <0x577>;
+		phandle = <0x573>;
 	};
 
 	cam1-vana-regulator {
