@@ -1,0 +1,453 @@
+--- a/src/ipa/softisp/algorithms/af.cpp
++++ b/src/ipa/softisp/algorithms/af.cpp
+@@ -12,12 +12,16 @@
+ #include "af.h"
+ 
+ #include <algorithm>
++#include <atomic>
++#include <chrono>
+ #include <cmath>
+ #include <filesystem>
+ #include <fstream>
+ #include <optional>
+ #include <stdint.h>
+ #include <string>
++#include <mutex>
++#include <thread>
+ #include <utility>
+ 
+ #include <linux/v4l2-controls.h>
+@@ -85,6 +89,8 @@
+ 	af.lastGain = 0.0;
+ 	af.localScan = false;
+ 	af.forceFullScan = false;
++	af.forceLaserSeed = false;
++	af.lastSeedDioptre = 0.0;
+ 
+ 	LOG(IPASoftIspAf, Info)
+ 		<< "Focus range " << context.configuration.focus.min << "-"
+@@ -96,17 +102,29 @@
+ }
+ 
+ /*
+- * Stock focus tables (DAC -> dioptre) extracted from the vendor
+- * chromatix blobs (focusEntries).  Dioptre decreases as DAC increases.
+- * The last main-table entry is non-monotonic in the blob and is
+- * clamped to its predecessor.
++ * Focus calibration tables (control code -> dioptre).
++ *
++ * Main (IMX586/LC898217XC): empirical thin-lens fit from measured
++ * sweep peaks on this device (code 254 <-> 0.442 dioptre at 2260 mm
++ * tape-verified; code 318 <-> 2.488 dioptre at 402 mm laser), fused
++ * with the known focal length (4.48 mm).  Note the axis direction is
++ * opposite to the stock chromatix table (higher code = closer here),
++ * and infinity sits at code ~240 (macro end at 400, ~0.20 m).
++ *
++ * UW (IMX481/AK7374): empirical two-point fit (code 600 <-> 0.442,
++ * code 550 <-> 2.488); infinity at code ~611.
++ *
++ * Tele (S5K3M5/LC898217XC): stock chromatix focusEntries (direction
++ * matches this driver: higher code = farther).  No usable empirical
++ * point yet (tele view was dark at both calibration spots), so the
++ * stock shape is used as-is with a wider seed radius.
+  */
+ static const std::pair<int32_t, double> kFocusTableMain[] = {
+-	{ 6, 0.7931 }, { 29, 0.7931 }, { 52, 0.5577 }, { 75, 0.4667 },
+-	{ 98, 0.4184 }, { 121, 0.3884 }, { 144, 0.3681 }, { 167, 0.3533 },
+-	{ 190, 0.3421 }, { 213, 0.3333 }, { 236, 0.3263 }, { 259, 0.3205 },
+-	{ 282, 0.3156 }, { 305, 0.3115 }, { 328, 0.3079 }, { 351, 0.3048 },
+-	{ 374, 0.3021 }, { 399, 0.3021 },
++	{ 240, 0.0 }, { 250, 0.3134 }, { 260, 0.6358 }, { 270, 0.9573 },
++	{ 280, 1.2778 }, { 290, 1.5975 }, { 300, 1.9162 }, { 310, 2.2340 },
++	{ 320, 2.5509 }, { 330, 2.8668 }, { 340, 3.1819 }, { 350, 3.4961 },
++	{ 360, 3.8094 }, { 370, 4.1217 }, { 380, 4.4332 }, { 390, 4.7439 },
++	{ 400, 5.0536 },
+ };
+ static const std::pair<int32_t, double> kFocusTableTele[] = {
+ 	{ 4, 0.8519 }, { 27, 0.8519 }, { 50, 0.6000 }, { 73, 0.5068 },
+@@ -115,33 +133,68 @@
+ 	{ 280, 0.3571 }, { 303, 0.3531 }, { 326, 0.3497 }, { 349, 0.3467 },
+ 	{ 372, 0.3441 }, { 399, 0.3441 },
+ };
++static const std::pair<int32_t, double> kFocusTableUw[] = {
++	{ 450, 6.5301 }, { 475, 5.5254 }, { 500, 4.5167 }, { 525, 3.5041 },
++	{ 550, 2.4876 }, { 575, 1.4670 }, { 600, 0.4425 }, { 625, 0.0 },
++};
+ 
++/*
++ * Interpolate code for a dioptre.  Tables are monotonic in dioptre
++ * but the direction differs per sensor (see above), so search either
++ * orientation and clamp to [dacMin, dacMax].
++ */
+ static int32_t dioptreToDac(double dioptre,
+ 			    const std::pair<int32_t, double> *table, size_t n,
+ 			    int32_t dacMin, int32_t dacMax)
+ {
+-	if (dioptre >= 1000.0 / 50.0)
+-		return dacMin;
+-	if (dioptre <= table[n - 1].second)
+-		return dacMax;
+-	if (dioptre >= table[0].second)
++	auto clampCode = [&](int32_t c) {
++		return std::clamp(c, dacMin, dacMax);
++	};
++
++	if (!n)
+ 		return dacMin;
+ 
++	double lo = std::min(table[0].second, table[n - 1].second);
++	double hi = std::max(table[0].second, table[n - 1].second);
++	double d = std::clamp(dioptre, lo, hi);
++
+ 	for (size_t i = 1; i < n; i++) {
+-		if (dioptre > table[i].second)
+-			continue;
+ 		double d0 = table[i - 1].second, d1 = table[i].second;
+-		int32_t c0 = table[i - 1].first, c1 = table[i].first;
++		if (d < std::min(d0, d1) || d > std::max(d0, d1))
++			continue;
+ 		if (d0 == d1)
+-			return c1;
+-		double t = (dioptre - d0) / (d1 - d0);
+-		return std::clamp(static_cast<int32_t>(std::lround(c0 + t * (c1 - c0))),
+-				  dacMin, dacMax);
++			return clampCode(table[i].first);
++		double tt = (d - d0) / (d1 - d0);
++		return clampCode(static_cast<int32_t>(std::lround(
++			table[i - 1].first +
++			tt * (table[i].first - table[i - 1].first))));
++	}
++	return clampCode(table[n - 1].first);
++}
++
++static double dioptreAtCode(int32_t code,
++			    const std::pair<int32_t, double> *table, size_t n)
++{
++	if (!n)
++		return 0.0;
++	if (code <= table[0].first)
++		return table[0].second;
++	if (code >= table[n - 1].first)
++		return table[n - 1].second;
++	for (size_t i = 1; i < n; i++) {
++		if (code > table[i].first)
++			continue;
++		int32_t c0 = table[i - 1].first, c1 = table[i].first;
++		if (c1 == c0)
++			return table[i].second;
++		double tt = static_cast<double>(code - c0) / (c1 - c0);
++		return table[i - 1].second +
++		       tt * (table[i].second - table[i - 1].second);
+ 	}
+-	return dacMax;
++	return table[n - 1].second;
+ }
+ 
+-static std::optional<int> readLaserDistanceMm()
++static std::optional<int> readLaserDistanceMmRaw()
+ {
+ 	std::error_code ec;
+ 	for (const auto &entry :
+@@ -161,25 +214,94 @@
+ 	return std::nullopt;
+ }
+ 
+-bool Af::laserSeedDac(IPAContext &context, int32_t &dac)
++/*
++ * Laser distance cache: a detached reader thread samples the VL53L1
++ * IIO channel continuously (each read is a ~200 ms ranging cycle in
++ * the kernel) so AF seeding never blocks the IPA thread on a ranging
++ * cycle and the distance is always fresh for continuous AF.
++ */
++namespace {
++
++std::atomic<int> laserCacheMm{-1};
++std::atomic<int64_t> laserCacheMs{0};
++std::once_flag laserCacheOnce;
++
++int64_t laserNowMs()
++{
++	return std::chrono::duration_cast<std::chrono::milliseconds>(
++		std::chrono::steady_clock::now().time_since_epoch())
++		.count();
++}
++
++void laserCacheThread()
+ {
+-	auto distMm = readLaserDistanceMm();
+-	if (!distMm)
+-		return false;
++	while (true) {
++		auto mm = readLaserDistanceMmRaw();
++		if (mm) {
++			laserCacheMm.store(*mm);
++			laserCacheMs.store(laserNowMs());
++		}
++		std::this_thread::sleep_for(std::chrono::milliseconds(50));
++	}
++}
++
++std::optional<int> cachedLaserDistanceMm(int maxAgeMs)
++{
++	std::call_once(laserCacheOnce, []() {
++		std::thread(laserCacheThread).detach();
++	});
++	int mm = laserCacheMm.load();
++	if (mm < 50)
++		return std::nullopt;
++	if (laserNowMs() - laserCacheMs.load() > maxAgeMs)
++		return std::nullopt;
++	return mm;
++}
++
++} /* namespace */
+ 
+-	const double dioptre = 1000.0 / *distMm;
++struct FocusTableInfo {
++	const std::pair<int32_t, double> *table;
++	size_t count;
++	int32_t dacMin;
++	int32_t dacMax;
++};
++
++static FocusTableInfo focusTableFor(const IPAContext &context)
++{
+ 	const auto &focus = context.configuration.focus;
+ 	const std::string &model = context.sensorInfo.model;
+ 
+-	if (model == "s5k3m5") {
+-		dac = dioptreToDac(dioptre, kFocusTableTele,
+-				   std::size(kFocusTableTele),
+-				   focus.min, focus.max);
+-	} else {
+-		dac = dioptreToDac(dioptre, kFocusTableMain,
+-				   std::size(kFocusTableMain),
+-				   focus.min, focus.max);
++	if (model == "s5k3m5")
++		return { kFocusTableTele, std::size(kFocusTableTele),
++			 focus.min, focus.max };
++	if (model == "imx481")
++		return { kFocusTableUw, std::size(kFocusTableUw), 450, 625 };
++	return { kFocusTableMain, std::size(kFocusTableMain), 240, 400 };
++}
++
++bool Af::laserSeedDac(IPAContext &context, int32_t &dac, double &dioptre)
++{
++	auto distMm = cachedLaserDistanceMm(1000);
++	if (!distMm) {
++		/*
++		 * Cache cold (first scan after IPA start): one synchronous
++		 * ranging read beats falling back to a full sweep.  Later
++		 * scans always hit the cache.
++		 */
++		distMm = readLaserDistanceMmRaw();
++		if (distMm) {
++			laserCacheMm.store(*distMm);
++			laserCacheMs.store(laserNowMs());
++		}
+ 	}
++	if (!distMm)
++		return false;
++
++	dioptre = 1000.0 / *distMm;
++	auto info = focusTableFor(context);
++	dac = dioptreToDac(dioptre, info.table, info.count,
++			   info.dacMin, info.dacMax);
+ 
+ 	LOG(IPASoftIspAf, Info) << "Laser AF seed: distance " << *distMm
+ 				<< "mm dioptre " << dioptre << " -> DAC " << dac;
+@@ -221,7 +343,10 @@
+ 
+ 	auto &af = context.activeState.af;
+ 	const auto &focus = context.configuration.focus;
+-	bool local = !af.forceFullScan && af.lockedSharpness > 0;
++	bool local = !af.forceFullScan && !af.forceLaserSeed &&
++		 af.lockedSharpness > 0;
++	bool tryLaser = !af.forceFullScan;
++	af.forceLaserSeed = false;
+ 
+ 	af.pendingScan = false;
+ 	af.scanning = true;
+@@ -257,7 +382,8 @@
+ 		scanIndex_ = 0;
+ 	} else {
+ 		int32_t seed = 0;
+-		if (laserSeedDac(context, seed)) {
++		double seedDioptre = 0.0;
++		if (tryLaser && laserSeedDac(context, seed, seedDioptre)) {
+ 			/*
+ 			 * The VL53L1 laser gives the object distance; start
+ 			 * with a fine scan around the corresponding DAC
+@@ -265,20 +391,36 @@
+ 			 * local so a peak at the edge falls back to a full
+ 			 * scan via the existing boundary logic.
+ 			 */
+-			const int32_t radius = focus.coarseStep;
++			/*
++			 * Radius covers table/model error plus laser spot
++			 * vs frame-centre subject mismatch; it grows for
++			 * close subjects where dioptre error per code is
++			 * largest.  A peak at the edge still falls back to
++			 * a full scan via the boundary logic.
++			 */
++			int32_t radius;
++			if (context.sensorInfo.model == "s5k3m5")
++				radius = 60;
++			else if (context.sensorInfo.model == "imx481")
++				radius = 120;
++			else
++				radius = std::clamp(
++					static_cast<int32_t>(30 + 20 * seedDioptre),
++					30, 80);
+ 			af.localScan = true;
+ 			af.fineScan = true;
++			af.lastSeedDioptre = seedDioptre;
+ 			af.scanStart = std::max(focus.min, seed - radius);
+ 			af.scanEnd = std::min(focus.max, seed + radius);
+ 			af.scanStep = focus.fineStep;
+-			af.settleSamples = 1;
++			af.settleSamples = 2;
+ 			buildScanPositions(seed, af.scanStart, af.scanEnd,
+ 					   af.scanStep);
+ 		} else {
+ 			af.scanStart = focus.min;
+ 			af.scanEnd = focus.max;
+ 			af.scanStep = focus.coarseStep;
+-			af.settleSamples = 1;
++			af.settleSamples = 2;
+ 			buildScanPositions(af.position, af.scanStart, af.scanEnd,
+ 					   af.scanStep);
+ 		}
+@@ -314,6 +456,7 @@
+ 			af.lockedSharpness = 0;
+ 			af.localScan = false;
+ 			af.forceFullScan = false;
++			af.forceLaserSeed = false;
+ 			if (af.mode == controls::AfModeContinuous) {
+ 				af.pendingScan = true;
+ 				af.scanning = false;
+@@ -410,8 +553,12 @@
+ 
+ 	if (++scanIndex_ < scanPositions_.size()) {
+ 		af.position = scanPositions_[scanIndex_];
+-		/* The VCM needs a full stats frame to settle after moving. */
+-		af.settleSamples = 1;
++		/*
++		 * Discard enough frames for the requested position to
++		 * traverse the delayed-control pipeline and the lens to
++		 * settle before sampling again.
++		 */
++		af.settleSamples = 2;
+ 		return;
+ 	}
+ 
+@@ -427,7 +574,7 @@
+ 				   af.scanStep);
+ 		af.position = scanPositions_.front();
+ 		af.bestSharpness = 0;
+-		af.settleSamples = 1;
++		af.settleSamples = 2;
+ 		return;
+ 	}
+ 
+@@ -521,13 +668,48 @@
+ 			processScan(context, stats->sharpness);
+ 		} else if (af.mode == controls::AfModeContinuous &&
+ 			   af.state == controls::AfStateFocused &&
+-			   !af.settleSamples && af.lockedSharpness &&
+-			   stats->sharpness * 100 < af.lockedSharpness * 65) {
+-			if (++af.lowSharpnessSamples >= 3) {
++			   !af.settleSamples) {
++			/*
++			 * Laser-triggered rescan: if the cached laser
++			 * distance now implies a materially different
++			 * dioptre than the locked position, reseed
++			 * immediately instead of waiting for the
++			 * sharpness to collapse.
++			 */
++			bool laserRescan = false;
++			if (auto distMm = cachedLaserDistanceMm(1000)) {
++				double dioptreNow = 1000.0 / *distMm;
++				auto info = focusTableFor(context);
++				double dioptreLock = dioptreAtCode(
++					af.lockedPosition, info.table,
++					info.count);
++				/*
++				 * Also require the laser distance itself to
++				 * have changed since the last seed: the scan
++				 * metric may settle a few codes from the
++				 * model prediction, which must not retrigger.
++				 */
++				if (std::abs(dioptreNow - dioptreLock) > 0.12 &&
++				    std::abs(dioptreNow - af.lastSeedDioptre) > 0.12)
++					laserRescan = true;
++			}
++			if (laserRescan) {
+ 				af.pendingScan = true;
+ 				af.forceFullScan = false;
++				af.forceLaserSeed = true;
+ 				af.state = controls::AfStateScanning;
+ 				af.lowSharpnessSamples = 0;
++			} else if (af.lockedSharpness &&
++				   stats->sharpness * 100 <
++					   af.lockedSharpness * 65) {
++				if (++af.lowSharpnessSamples >= 3) {
++					af.pendingScan = true;
++					af.forceFullScan = false;
++					af.state = controls::AfStateScanning;
++					af.lowSharpnessSamples = 0;
++				}
++			} else {
++				af.lowSharpnessSamples = 0;
+ 			}
+ 		} else {
+ 			af.lowSharpnessSamples = 0;
+--- a/src/ipa/softisp/algorithms/af.h
++++ b/src/ipa/softisp/algorithms/af.h
+@@ -27,7 +27,7 @@
+ 		     ControlList &metadata) override;
+ 
+ private:
+-	bool laserSeedDac(IPAContext &context, int32_t &dac);
++	bool laserSeedDac(IPAContext &context, int32_t &dac, double &dioptre);
+ 	void startScan(IPAContext &context);
+ 	void buildScanPositions(int32_t center, int32_t min, int32_t max,
+ 				int32_t step);
+--- a/src/ipa/softisp/algorithms/agc.cpp
++++ b/src/ipa/softisp/algorithms/agc.cpp
+@@ -332,6 +332,24 @@
+ 	}
+ 
+ 	/*
++	 * Hold exposure still during the fine/local AF scan stages so the
++	 * sharpness metric is not confounded by AE ramps.  The coarse
++	 * stage of a full scan still adapts (it needs the exposure to
++	 * settle for the fine stage to have a stable baseline).
++	 */
++	if (context.activeState.af.scanning &&
++	    (context.activeState.af.fineScan ||
++	     context.activeState.af.localScan)) {
++		frameContext.sensor.exposure =
++			context.activeState.agc.exposure;
++		frameContext.sensor.gain = context.activeState.agc.again;
++		frameContext.agc.exposure =
++			context.activeState.agc.exposure;
++		frameContext.agc.gain = context.activeState.agc.again;
++		return;
++	}
++
++	/*
+ 	 * Keep publishing fresh statistics for AWB and AF every frame, while
+ 	 * avoiding a second AGC request before the previous sensor controls have
+ 	 * traversed the delayed-control pipeline.
+--- a/src/ipa/softisp/ipa_context.h
++++ b/src/ipa/softisp/ipa_context.h
+@@ -108,6 +108,8 @@
+ 		bool pendingScan;
+ 		bool localScan;
+ 		bool forceFullScan;
++		bool forceLaserSeed;
++		double lastSeedDioptre;
+ 	} af;
+ };
+ 

@@ -195,3 +195,38 @@ near-100% valid at the 0x0010 limit; occasional dropouts when peak dips to
 0x000e). Accuracy ~±1% — ample for AF seeding. Phasecal/RefSpadManagement
 ports remain optional sensitivity improvements if far-range validity needs
 more headroom. Next: Phase 2 empirical focus calibration.
+
+## 10. Phase 2+3 outcome (2026-12-09): empirical tables + laser-seeded AF
+
+Stock tables re-extracted from `com.qti.tuned.*.bin` in a fresh
+`vendor_b` dump (SHA-512 matches December's dump; identical across
+semco/ofilm variants): main/UW span dioptre 0.7931→0.3021
+(1.26 m→∞), tele 0.8519→0.3441 (1.17 m→∞). Validation sweeps
+(`scripts/phone-focus-sweep.py`, laser as ground truth; tape check
+88–90 in ≈ laser 2.24 m at the far spot):
+
+- Main: peak code 254 @ 2260 mm, 318 @ 402 mm → axis direction is
+  *opposite* to the stock table and codes don't map 1:1. Empirical
+  thin-lens fit (f=4.48 mm): infinity at code ~240, macro ~0.20 m
+  at code 400.
+- UW: peak ~600 @ 2260 mm, 550 @ 402 mm → empirical fit
+  (f=1.91 mm): infinity at code ~611.
+- Tele: views were dark at both spots (peak at far boundary) —
+  direction matches stock, so the stock table is used as-is with a
+  wide seed radius pending an aimed-scene validation.
+
+libcamera r48 (patches 0031+0032): empirical main/UW tables +
+direction-aware interpolation, async laser cache (detached reader
+thread, 1 s freshness, synchronous cold fallback), dioptre-scaled
+seed radius, settle=2 sampling, parabolic peak interpolation,
+fineStep=range/16, continuous-AF laser-delta rescan with last-seed
+suppression, AE freeze during fine/local scans, and centre-window
+sharpness (`SwStatsCpu` second pass → `sharpnessCentre`; AE
+histogram stays full-frame). Also: `imx481.yaml` is now actually
+installed by the package (it never was — UW had no Af algorithm).
+
+Verified at the 15 in tripod spot (laser 402–405 mm): main seeds
+DAC 317–318 and completes at 314 (sweep centre-peak 320) in ~1.5 s
+with a single scan; UW seeds 550, completes 537 (sweep centre-peak
+550). AE settles and holds at this scene. Tele validation and
+broader AE scene tuning remain open.
