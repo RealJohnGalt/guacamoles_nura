@@ -157,7 +157,7 @@
  {
  	std::error_code ec;
  	for (const auto &entry :
-@@ -161,25 +214,94 @@
+@@ -161,25 +214,103 @@
  	return std::nullopt;
  }
  
@@ -191,8 +191,17 @@
 +		if (mm) {
 +			laserCacheMm.store(*mm);
 +			laserCacheMs.store(laserNowMs());
++			std::this_thread::sleep_for(
++				std::chrono::milliseconds(10));
++		} else {
++			/*
++			 * Back off on failures: a wedged or erroring
++			 * ranging path must not be hammered with reads
++			 * (the driver can return instantly on errors).
++			 */
++			std::this_thread::sleep_for(
++				std::chrono::milliseconds(200));
 +		}
-+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 +	}
 +}
 +
@@ -208,8 +217,7 @@
 +		return std::nullopt;
 +	return mm;
 +}
- 
--	const double dioptre = 1000.0 / *distMm;
++
 +} /* namespace */
 +
 +struct FocusTableInfo {
@@ -218,7 +226,8 @@
 +	int32_t dacMin;
 +	int32_t dacMax;
 +};
-+
+ 
+-	const double dioptre = 1000.0 / *distMm;
 +static FocusTableInfo focusTableFor(const IPAContext &context)
 +{
  	const auto &focus = context.configuration.focus;
@@ -265,7 +274,7 @@
  
  	LOG(IPASoftIspAf, Info) << "Laser AF seed: distance " << *distMm
  				<< "mm dioptre " << dioptre << " -> DAC " << dac;
-@@ -221,9 +343,14 @@
+@@ -221,9 +352,14 @@
  
  	auto &af = context.activeState.af;
  	const auto &focus = context.configuration.focus;
@@ -281,7 +290,7 @@
  	af.scanning = true;
  	af.localScan = local;
  	af.fineScan = local;
-@@ -257,7 +384,8 @@
+@@ -257,7 +393,8 @@
  		scanIndex_ = 0;
  	} else {
  		int32_t seed = 0;
@@ -291,7 +300,7 @@
  			/*
  			 * The VL53L1 laser gives the object distance; start
  			 * with a fine scan around the corresponding DAC
-@@ -265,9 +393,27 @@
+@@ -265,9 +402,27 @@
  			 * local so a peak at the edge falls back to a full
  			 * scan via the existing boundary logic.
  			 */
@@ -320,7 +329,7 @@
  			af.scanStart = std::max(focus.min, seed - radius);
  			af.scanEnd = std::min(focus.max, seed + radius);
  			af.scanStep = focus.fineStep;
-@@ -314,6 +460,7 @@
+@@ -314,6 +469,7 @@
  			af.lockedSharpness = 0;
  			af.localScan = false;
  			af.forceFullScan = false;
@@ -328,7 +337,7 @@
  			if (af.mode == controls::AfModeContinuous) {
  				af.pendingScan = true;
  				af.scanning = false;
-@@ -394,6 +541,8 @@
+@@ -394,6 +550,8 @@
  	af.sharpnessSum += sharpness;
  	af.sharpnessCount++;
  
@@ -337,7 +346,7 @@
  	if (sharpness > af.bestSharpness) {
  		af.bestSharpness = sharpness;
  		af.bestPosition = pos;
-@@ -410,7 +559,11 @@
+@@ -410,7 +568,11 @@
  
  	if (++scanIndex_ < scanPositions_.size()) {
  		af.position = scanPositions_[scanIndex_];
@@ -350,7 +359,7 @@
  		af.settleSamples = 1;
  		return;
  	}
-@@ -442,9 +595,18 @@
+@@ -442,9 +604,18 @@
  	const uint64_t average = af.sharpnessCount ?
  		af.sharpnessSum / af.sharpnessCount : 0;
  	if (!af.bestSharpness || (average && af.bestSharpness * 100 < average * 125)) {
@@ -371,7 +380,7 @@
  		af.localScan = false;
  		af.lockedSharpness = average;
  		af.state = controls::AfStateFocused;
-@@ -478,6 +640,41 @@
+@@ -478,6 +649,41 @@
  		return;
  	}
  
@@ -413,7 +422,7 @@
  	af.localScan = false;
  	af.lockedPosition = af.bestPosition;
  	af.lockedSharpness = af.bestSharpness;
-@@ -517,17 +714,57 @@
+@@ -517,17 +723,57 @@
  		    context.activeState.agc.validSamples >= kAeValidSamples)
  			startScan(context);
  
