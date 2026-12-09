@@ -1,0 +1,12 @@
+[Unit]
+Description=Disable little-cluster rail-collapse idle state (resume hang workaround)
+After=systemd-modules-load.service
+ConditionPathExists=/sys/devices/system/cpu/cpu0/cpuidle/state1/disable
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/guacamole-little-idle.sh
+
+[Install]
+WantedBy=sysinit.target

@@ -4,14 +4,14 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=87
+pkgrel=91
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck !strip !tracedeps"
 depends="
 	firmware-oneplus-guacamole
-	linux-postmarketos-qcom-sm8150=7.3.7_p20261208181235-r0
+	linux-postmarketos-qcom-sm8150=7.3.7_p20261209140642-r0
 	mkbootimg
 	alsa-ucm-conf
 	bluez-btmgmt
@@ -43,6 +43,8 @@ source="
 	guacamole-chgctrl.daemon
 	guacamole-chgctrl.confd
 	guacamole-chgctrl.service
+	guacamole-little-idle.service
+	guacamole-little-idle.sh
 	80-guacamole.preset
 	sxmo_deviceprofile-oneplus-guacamole.sh
 	90-wifi-wowlan.conf
@@ -150,6 +152,12 @@ package() {
 	install -Dm644 "$srcdir/guacamole-chgctrl.confd" "$pkgdir/etc/conf.d/guacamole-chgctrl"
 	install -Dm644 "$srcdir/guacamole-chgctrl.service" \
 		"$pkgdir/usr/lib/systemd/system/guacamole-chgctrl.service"
+
+	# Disable little-cluster rail-collapse idle state (7.3 resume hang workaround).
+	install -Dm755 "$srcdir/guacamole-little-idle.sh" \
+		"$pkgdir/usr/libexec/guacamole-little-idle.sh"
+	install -Dm644 "$srcdir/guacamole-little-idle.service" \
+		"$pkgdir/usr/lib/systemd/system/guacamole-little-idle.service"
 	install -Dm644 "$srcdir/80-guacamole.preset" \
 		"$pkgdir/usr/lib/systemd/system-preset/80-guacamole.preset"
 
@@ -281,7 +289,9 @@ f97ee1223a887911aeb144bf0ab0c4a102d6d6c9a2a5ba7d4571c7b040196fb6acec848a460cda26
 7d7f029aeed41f80483df71db86dca5bec86e4e83c5aa1cb23de3e78540c151e97caf2a6a482ac62df4351762bbef806a9dd373d035c9b2c0eb39572ced10095  guacamole-chgctrl.daemon
 67167a447037b041d05e12191ce3e881c6c5e76e5a5a71f5914daccf048aa732bac8b33f48f861ec6460545e36835af0e9e85e2545a2f37e16cae4c51aed17b7  guacamole-chgctrl.confd
 450c485ba61fbe40ba3117ea3843af781928c59ab7a1b6298966c98c059633521d4ed796ce5854d1225713fd042e1db6b3a7ec9200758005b632ec34e71950b3  guacamole-chgctrl.service
-7a62e564cce9daa93879c13171201dee65156bd7f5aba0de57690a3cdf31c0955a60aed302a5ea48351dba047b7f01749bb0a96edc7fae4bddf853c5647c00b4  80-guacamole.preset
+ffb86cbf135a5fddafe4fb6163c7987d0519d2cb5c5e995fd2790e41d8860c58ba286866724f4d3d7cd64fed8448726e17912454430de345b8606fddd8afee14  guacamole-little-idle.service
+6edf65fb497ad839f25cfb795b3480d34715cf63ec3fd2e5b5e1a8645adfbb9d3ea8b2e8c4921f52664669fd74681bd06152d8d8aac17d7c50c936a35df31510  guacamole-little-idle.sh
+9348cc0e5325feeb5b20085dd1ede9929649077ec695cc527eb44bf489d5f2e232d0092cad5649e7a43326cae90866bfa66f92e9e984e5d71f788e741fedadcf  80-guacamole.preset
 c32b679c7d9cc8745ab6ca538473fa46dc96122e2b99823fe54aed06701fb921708c4e2f9d115d1d6c01588c100deeb9f410fd80439b8b6ad6724b8d33b6a53e  sxmo_deviceprofile-oneplus-guacamole.sh
 7fe009a4b2389ac56e1ff4380dd7ce90b21e0a435ebd72615e9683c6959c35024e7d2d39f62156359f74043b2c2e6f3a4a84a95a7195b6cc9943e718d342c9c3  90-wifi-wowlan.conf
 940aedbb0a39179ecde436980b27762a3690009c60f9878b4ab0f54d81e7e3e35098cabbf664effdf9aafe835ce65228ebcf97766eb45081d9cbc2cdcd320020  90-ath10k-wowlan.rules
