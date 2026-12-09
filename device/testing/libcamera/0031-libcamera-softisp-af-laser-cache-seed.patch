@@ -17,6 +17,15 @@
  #include <utility>
  
  #include <linux/v4l2-controls.h>
+@@ -70,7 +74,7 @@
+ 	const int32_t range = std::max(1, context.configuration.focus.max -
+ 						  context.configuration.focus.min);
+ 	context.configuration.focus.coarseStep = std::max(1, range / 4);
+-	context.configuration.focus.fineStep = std::max(1, range / 8);
++	context.configuration.focus.fineStep = std::max(1, range / 16);
+ 
+ 	auto &af = context.activeState.af;
+ 	af.mode = controls::AfModeContinuous;
 @@ -85,6 +89,8 @@
  	af.lastGain = 0.0;
  	af.localScan = false;
@@ -166,17 +175,17 @@
 +std::once_flag laserCacheOnce;
 +
 +int64_t laserNowMs()
-+{
+ {
+-	auto distMm = readLaserDistanceMm();
+-	if (!distMm)
+-		return false;
 +	return std::chrono::duration_cast<std::chrono::milliseconds>(
 +		std::chrono::steady_clock::now().time_since_epoch())
 +		.count();
 +}
 +
 +void laserCacheThread()
- {
--	auto distMm = readLaserDistanceMm();
--	if (!distMm)
--		return false;
++{
 +	while (true) {
 +		auto mm = readLaserDistanceMmRaw();
 +		if (mm) {
@@ -199,10 +208,10 @@
 +		return std::nullopt;
 +	return mm;
 +}
-+
-+} /* namespace */
  
 -	const double dioptre = 1000.0 / *distMm;
++} /* namespace */
++
 +struct FocusTableInfo {
 +	const std::pair<int32_t, double> *table;
 +	size_t count;
@@ -256,7 +265,7 @@
  
  	LOG(IPASoftIspAf, Info) << "Laser AF seed: distance " << *distMm
  				<< "mm dioptre " << dioptre << " -> DAC " << dac;
-@@ -221,7 +343,10 @@
+@@ -221,9 +343,14 @@
  
  	auto &af = context.activeState.af;
  	const auto &focus = context.configuration.focus;
@@ -267,8 +276,12 @@
 +	af.forceLaserSeed = false;
  
  	af.pendingScan = false;
++	scanSamples_.clear();
++	af.seededScan = false;
  	af.scanning = true;
-@@ -257,7 +382,8 @@
+ 	af.localScan = local;
+ 	af.fineScan = local;
+@@ -257,7 +384,8 @@
  		scanIndex_ = 0;
  	} else {
  		int32_t seed = 0;
@@ -278,7 +291,7 @@
  			/*
  			 * The VL53L1 laser gives the object distance; start
  			 * with a fine scan around the corresponding DAC
-@@ -265,20 +391,36 @@
+@@ -265,20 +393,38 @@
  			 * local so a peak at the edge falls back to a full
  			 * scan via the existing boundary logic.
  			 */
@@ -302,6 +315,8 @@
  			af.localScan = true;
  			af.fineScan = true;
 +			af.lastSeedDioptre = seedDioptre;
++			af.seededScan = true;
++			af.seedPosition = seed;
  			af.scanStart = std::max(focus.min, seed - radius);
  			af.scanEnd = std::min(focus.max, seed + radius);
  			af.scanStep = focus.fineStep;
@@ -318,7 +333,7 @@
  			buildScanPositions(af.position, af.scanStart, af.scanEnd,
  					   af.scanStep);
  		}
-@@ -314,6 +456,7 @@
+@@ -314,6 +460,7 @@
  			af.lockedSharpness = 0;
  			af.localScan = false;
  			af.forceFullScan = false;
@@ -326,7 +341,16 @@
  			if (af.mode == controls::AfModeContinuous) {
  				af.pendingScan = true;
  				af.scanning = false;
-@@ -410,8 +553,12 @@
+@@ -394,6 +541,8 @@
+ 	af.sharpnessSum += sharpness;
+ 	af.sharpnessCount++;
+ 
++	scanSamples_[pos] = sharpness;
++
+ 	if (sharpness > af.bestSharpness) {
+ 		af.bestSharpness = sharpness;
+ 		af.bestPosition = pos;
+@@ -410,8 +559,12 @@
  
  	if (++scanIndex_ < scanPositions_.size()) {
  		af.position = scanPositions_[scanIndex_];
@@ -341,7 +365,7 @@
  		return;
  	}
  
-@@ -427,7 +574,7 @@
+@@ -427,7 +580,7 @@
  				   af.scanStep);
  		af.position = scanPositions_.front();
  		af.bestSharpness = 0;
@@ -350,8 +374,81 @@
  		return;
  	}
  
-@@ -521,13 +668,48 @@
- 			processScan(context, stats->sharpness);
+@@ -442,9 +595,18 @@
+ 	const uint64_t average = af.sharpnessCount ?
+ 		af.sharpnessSum / af.sharpnessCount : 0;
+ 	if (!af.bestSharpness || (average && af.bestSharpness * 100 < average * 125)) {
++		/*
++		 * No usable peak (e.g. plain wall): for a laser-seeded
++		 * scan fall back to the seed DAC (model prediction)
++		 * rather than the stale lock, and lock there so the
++		 * continuous laser trigger compares against it.
++		 */
++		af.position = af.seededScan ? af.seedPosition
++					     : af.lockedPosition;
++		if (af.seededScan)
++			af.lockedPosition = af.seedPosition;
+ 		LOG(IPASoftIspAf, Debug)
+-			<< "Focus curve is flat, keeping position " << af.lockedPosition;
+-		af.position = af.lockedPosition;
++			<< "Focus curve is flat, keeping position " << af.position;
+ 		af.localScan = false;
+ 		af.lockedSharpness = average;
+ 		af.state = controls::AfStateFocused;
+@@ -478,6 +640,41 @@
+ 		return;
+ 	}
+ 
++	/*
++	 * Parabolic interpolation around the best sample for sub-step
++	 * accuracy (the fine grid is coarse at close distances).
++	 */
++	{
++		auto it = scanSamples_.find(af.bestPosition);
++
++		if (it != scanSamples_.end() && it != scanSamples_.begin()) {
++			auto nx = std::next(it);
++
++			if (nx != scanSamples_.end()) {
++				auto pv = std::prev(it);
++				double f0 = pv->second, f1 = it->second;
++				double f2 = nx->second;
++				double denom = f0 - 2.0 * f1 + f2;
++
++				if (denom < 0) {
++					double step = (nx->first - pv->first) / 2.0;
++					double vertex = it->first +
++						step * 0.5 * (f0 - f2) / denom;
++					int32_t interp = static_cast<int32_t>(
++						std::lround(vertex));
++					interp = std::clamp(interp, pv->first,
++							    nx->first);
++					LOG(IPASoftIspAf, Debug)
++						<< "Interpolated peak " << interp
++						<< " (best sample " << af.bestPosition
++						<< ")";
++					af.bestPosition = interp;
++					af.position = interp;
++				}
++			}
++		}
++	}
++
+ 	af.localScan = false;
+ 	af.lockedPosition = af.bestPosition;
+ 	af.lockedSharpness = af.bestSharpness;
+@@ -517,17 +714,57 @@
+ 		    context.activeState.agc.validSamples >= kAeValidSamples)
+ 			startScan(context);
+ 
++		/* Prefer centre-window sharpness when available. */
++		const uint64_t sharpness = stats->sharpnessCentre
++						   ? stats->sharpnessCentre
++						   : stats->sharpness;
++
+ 		if (af.scanning) {
+-			processScan(context, stats->sharpness);
++			processScan(context, sharpness);
  		} else if (af.mode == controls::AfModeContinuous &&
  			   af.state == controls::AfStateFocused &&
 -			   !af.settleSamples && af.lockedSharpness &&
@@ -389,7 +486,7 @@
  				af.state = controls::AfStateScanning;
  				af.lowSharpnessSamples = 0;
 +			} else if (af.lockedSharpness &&
-+				   stats->sharpness * 100 <
++				   sharpness * 100 <
 +					   af.lockedSharpness * 65) {
 +				if (++af.lowSharpnessSamples >= 3) {
 +					af.pendingScan = true;
@@ -404,7 +501,15 @@
  			af.lowSharpnessSamples = 0;
 --- a/src/ipa/softisp/algorithms/af.h
 +++ b/src/ipa/softisp/algorithms/af.h
-@@ -27,7 +27,7 @@
+@@ -5,6 +5,7 @@
+ 
+ #pragma once
+ 
++#include <map>
+ #include <vector>
+ 
+ #include "algorithm.h"
+@@ -27,7 +28,7 @@
  		     ControlList &metadata) override;
  
  private:
@@ -413,6 +518,14 @@
  	void startScan(IPAContext &context);
  	void buildScanPositions(int32_t center, int32_t min, int32_t max,
  				int32_t step);
+@@ -36,6 +37,7 @@
+ 	float normalizedPosition(const IPAContext &context) const;
+ 
+ 	std::vector<int32_t> scanPositions_;
++	std::map<int32_t, uint64_t> scanSamples_;
+ 	size_t scanIndex_ = 0;
+ };
+ 
 --- a/src/ipa/softisp/algorithms/agc.cpp
 +++ b/src/ipa/softisp/algorithms/agc.cpp
 @@ -332,6 +332,24 @@
@@ -442,12 +555,99 @@
  	 * traversed the delayed-control pipeline.
 --- a/src/ipa/softisp/ipa_context.h
 +++ b/src/ipa/softisp/ipa_context.h
-@@ -108,6 +108,8 @@
+@@ -108,6 +108,10 @@
  		bool pendingScan;
  		bool localScan;
  		bool forceFullScan;
 +		bool forceLaserSeed;
 +		double lastSeedDioptre;
++		bool seededScan;
++		int32_t seedPosition;
  	} af;
  };
  
+--- a/include/libcamera/internal/software_isp/swisp_stats.h
++++ b/include/libcamera/internal/software_isp/swisp_stats.h
+@@ -60,6 +60,15 @@
+ 	 * \brief Exposure-normalized horizontal green-channel edge energy
+ 	 */
+ 	uint64_t sharpness;
++	/**
++	 * \brief Same metric computed over the centre half of the frame
++	 *
++	 * Used by AF so the focus peak follows the centre of the frame
++	 * rather than field curvature at the edges.  Zero when no centre
++	 * pass ran (e.g. CPU debayer path); consumers fall back to
++	 * \a sharpness.
++	 */
++	uint64_t sharpnessCentre = 0;
+ };
+ 
+ } /* namespace libcamera */
+--- a/include/libcamera/internal/software_isp/swstats_cpu.h
++++ b/include/libcamera/internal/software_isp/swstats_cpu.h
+@@ -126,6 +126,7 @@
+ 	BayerFormat::Order quadBayerOrder_ = BayerFormat::RGGB;
+ 
+ 	std::vector<SwIspStats> stats_;
++	SwIspStats centreStats_;
+ 	SharedMemObject<SwIspStats> sharedStats_;
+ 	Benchmark bench_;
+ };
+--- a/src/libcamera/software_isp/swstats_cpu.cpp
++++ b/src/libcamera/software_isp/swstats_cpu.cpp
+@@ -475,8 +475,20 @@
+ 			? (sharpness / green) * scale +
+ 				(sharpness % green) * scale / green
+ 			: 0;
++
++		/* Centre-window sharpness from the second pass. */
++		centreStats_.sum_ >>= sumShift_;
++		const uint64_t greenCentre = centreStats_.sum_.g();
++		sharedStats_->sharpnessCentre = greenCentre
++			? (centreStats_.sharpness / greenCentre) * scale +
++				  (centreStats_.sharpness % greenCentre) *
++					  scale / greenCentre
++			: 0;
+ 	}
+ 
++	if (!valid)
++		sharedStats_->sharpnessCentre = 0;
++
+ 	sharedStats_->valid = valid;
+ 	statsReady.emit(frame, bufferId);
+ }
+@@ -696,6 +708,33 @@
+ 	bench_.startFrame();
+ 	startFrame(frame);
+ 	(this->*processFrame_)(input);
++
++	/*
++	 * Second pass over the centre half of the window, accumulating
++	 * into stats_[0] (the slot the whole-frame functions write to)
++	 * via a swap with centreStats_.  Only the resulting sharpness
++	 * figure is used (by AF); histogram and colour sums remain
++	 * full-frame from the first pass.
++	 */
++	{
++		Rectangle fullWindow = window_;
++		unsigned int pw = std::max(1u, patternSize_.width);
++		unsigned int ph = std::max(1u, patternSize_.height);
++		Rectangle centre{
++			fullWindow.x + (fullWindow.width / 4 / pw) * pw,
++			fullWindow.y + (fullWindow.height / 4 / ph) * ph,
++			(fullWindow.width / 2 / pw) * pw,
++			(fullWindow.height / 2 / ph) * ph,
++		};
++
++		std::swap(stats_[0], centreStats_);
++		stats_[0] = SwIspStats{};
++		window_ = centre;
++		(this->*processFrame_)(input);
++		std::swap(stats_[0], centreStats_);
++		window_ = fullWindow;
++	}
++
+ 	finishFrame(frame, bufferId);
+ 	bench_.finishFrame();
+ }

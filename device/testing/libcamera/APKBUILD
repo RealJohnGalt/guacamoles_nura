@@ -5,7 +5,7 @@ maintainer="Robert Mader <robert.mader@collabora.com>"
 pkgname=libcamera
 _pkgver=0.8.0
 pkgver=9999$_pkgver
-pkgrel=48
+pkgrel=50
 pkgdesc="Linux camera framework"
 url="https://libcamera.org/"
 arch="all"
@@ -95,7 +95,6 @@ source="https://gitlab.freedesktop.org/camera/libcamera/-/archive/v$_pkgver/libc
 	0029-libcamera-softisp-af-laser-seed.patch
 	0030-libcamera-softisp-egl-stats-window.patch
 	0031-libcamera-softisp-af-laser-cache-seed.patch
-	0032-libcamera-softisp-centre-af-stats.patch
 	qcam.desktop
 	$_tuning_files
 	"
@@ -236,8 +235,7 @@ b23709cf93e4cf33f088addf16a0e30e44594d9f2920dce32c284d6737945a2e48b58626c1cf30a1
 8c14c1829340f3be0560d61e5b2dd8ed38fcbc9109c6b5984a269c24c0f95ce0cbd5361f0994ccc1eb7e56e23667f9831490370e80d934396f5c7c90add8c72a  0028-libcamera-softisp-ae-coarse-gain.patch
 b5c0d40027fdace0175e5f5e6ae541e77196805adc0d7871e45fc75584d6a8b3e4d5d6dc1ca704879812a3f6fe4e092936f2faf30ecc002b23cf1210ee85a687  0029-libcamera-softisp-af-laser-seed.patch
 4db1d982581f2a4a3523bc5211e8505028ff94f383dd98873ab5d18aa99fc2183f4b766ada4fdbf4af768e617e1f40da967ebeac50c370ff07d035aefe9fd518  0030-libcamera-softisp-egl-stats-window.patch
-56cdc6e324f76fbcb5c446c915483b293b4f6061c3ece04889c82e9ffa34b23eefc872274c4192de1ff028bd2661668b36fe048af1c1298145be7a7ba26b3d3f  0031-libcamera-softisp-af-laser-cache-seed.patch
-1dbe8fbf99f56211fa38521e6617fca9b0f3095927fc0e93a12fcabe0c26fa47b3720fd8b1b425a62198974710070cf87efcd6b4b1d9b53773784703ad07775e  0032-libcamera-softisp-centre-af-stats.patch
+a75e7bf7bb7012e18e3be91cc60aa1235e93891968938b8e8c596b6f08807e5bfd691da4686d82b6ca1163e52a2781a31e9d19b61497cb6d9c80333cfbfb3a52  0031-libcamera-softisp-af-laser-cache-seed.patch
 22167a4eceb6d1b40b0b7c45fdf116c71684f5340de7f767535cb8e160ad9d2ae0f00cb3d461f73a344520a48a4641cf46226841d78bee06bfbfd2a91337f754  qcam.desktop
 926933ed5aa6bc005471d8ddbbf49afaeb5034ac776c78bcba6655adc05b68be858923aac7887f8a8451a424113ed4d11c78856229a728abf031ebe747684e14  hi846.yaml
 4942edd551dcf51630246f71e600c17760d3574d5d45e5530d6cfeefe2c9ab1a812fbe220f8e89d92e19a499c592b2507c801ca4eb74cd15fcecb60bff5c650b  imx355.yaml

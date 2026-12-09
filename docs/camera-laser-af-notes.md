@@ -230,3 +230,12 @@ DAC 317–318 and completes at 314 (sweep centre-peak 320) in ~1.5 s
 with a single scan; UW seeds 550, completes 537 (sweep centre-peak
 550). AE settles and holds at this scene. Tele validation and
 broader AE scene tuning remain open.
+
+Follow-up fix (r50): on flat-curve rejection (plain-wall scenes) a
+laser-seeded scan now falls back to the seed DAC instead of the
+stale lock (previously the default 400). Verified at the ~2.3 m
+wall spot: main seeds 254 and keeps 254, UW seeds 601 and keeps 601,
+single scan, no rescan loop. Patches 0031+0032 were merged into a
+single 0031 (the split had generated a duplicate interpolation block
+via patch-base pollution; combined patch verified to apply cleanly
+on the post-0030 tree).
