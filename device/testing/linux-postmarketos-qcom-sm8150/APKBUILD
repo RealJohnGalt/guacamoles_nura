@@ -3,7 +3,7 @@ maintainer="Pan Ortiz <panjeoc@proton.me>"
 _flavor="postmarketos-qcom-sm8150"
 pkgname=linux-$_flavor
 pkgver=7.3.7
-pkgrel=30
+pkgrel=31
 pkgdesc="Mainline Kernel fork for SM8150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -54,6 +54,7 @@ source="
 	0059-pinctrl-msm-skip-special-groups.patch
 	0060-media-fix-camera-line-time-and-lens.patch
 	0061-iio-vl53l1x-xshut-gpio.patch
+	0062-media-defer-probe-on-undetected-sensor.patch
 "
 builddir="$srcdir/linux-$pkgver"
 
@@ -127,5 +128,6 @@ ea52f23cfa3b9de65b53af75b7de967c404441ecc4800331a3973436c8bde238be12b5597b700c8d
 de0f4f58811c02bdd338671fbf51deb2baf07983a8dd8aca27b0a90e12ff7a6d7c338c1c05ec13579407368ec2c045931693fc1d0f6571357fc666d0964e4cf6  0058-sm8150-boot-panic-timer.patch
 95d42402015d3b046b2adfc6fc3456a1e1b87a5287a243b23ae640e60aa35be125ab75853a7ee7f5643b5a3c4dd12a465d86e30e503464d7f879c25d433f8a27  0059-pinctrl-msm-skip-special-groups.patch
 2bed3431fc7d6409afab6dad74848bbd6656e1e9bf62a71be08d0b3845a7e434d8627c47b8ca5381ef55a87e56d354bf3dd31fd48925581e9b8cd644a4184325  0060-media-fix-camera-line-time-and-lens.patch
-6551b21992a4f308a3787753c85d3176ac98b9650e88782c5d9bb4d4f09f39fd259659a85763c75db4a61b9c7bf74704bfc55e37b4d82bfa930784913e316b83  0061-iio-vl53l1x-xshut-gpio.patch
+f5eec06d1a12d1b1595b183435fc9989895491d12e79e5e7ec628b8278211270da813e5ff0499d871d9b124aa40f173d8762fed5d49053d49091b37d1da6258e  0061-iio-vl53l1x-xshut-gpio.patch
+a36a21e3e863806aa8593cae30402cabceac1904320b2942520e22a689c13cd33f1497c190630932a173c311e695257a24798b910988a16e7880b387b26d11cf  0062-media-defer-probe-on-undetected-sensor.patch
 "
