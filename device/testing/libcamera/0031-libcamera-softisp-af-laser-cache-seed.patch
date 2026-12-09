@@ -192,7 +192,7 @@
 +			laserCacheMm.store(*mm);
 +			laserCacheMs.store(laserNowMs());
 +		}
-+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
++		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 +	}
 +}
 +
@@ -291,7 +291,7 @@
  			/*
  			 * The VL53L1 laser gives the object distance; start
  			 * with a fine scan around the corresponding DAC
-@@ -265,20 +393,38 @@
+@@ -265,9 +393,27 @@
  			 * local so a peak at the edge falls back to a full
  			 * scan via the existing boundary logic.
  			 */
@@ -320,19 +320,6 @@
  			af.scanStart = std::max(focus.min, seed - radius);
  			af.scanEnd = std::min(focus.max, seed + radius);
  			af.scanStep = focus.fineStep;
--			af.settleSamples = 1;
-+			af.settleSamples = 2;
- 			buildScanPositions(seed, af.scanStart, af.scanEnd,
- 					   af.scanStep);
- 		} else {
- 			af.scanStart = focus.min;
- 			af.scanEnd = focus.max;
- 			af.scanStep = focus.coarseStep;
--			af.settleSamples = 1;
-+			af.settleSamples = 2;
- 			buildScanPositions(af.position, af.scanStart, af.scanEnd,
- 					   af.scanStep);
- 		}
 @@ -314,6 +460,7 @@
  			af.lockedSharpness = 0;
  			af.localScan = false;
@@ -350,30 +337,19 @@
  	if (sharpness > af.bestSharpness) {
  		af.bestSharpness = sharpness;
  		af.bestPosition = pos;
-@@ -410,8 +559,12 @@
+@@ -410,7 +559,11 @@
  
  	if (++scanIndex_ < scanPositions_.size()) {
  		af.position = scanPositions_[scanIndex_];
 -		/* The VCM needs a full stats frame to settle after moving. */
--		af.settleSamples = 1;
 +		/*
 +		 * Discard enough frames for the requested position to
 +		 * traverse the delayed-control pipeline and the lens to
 +		 * settle before sampling again.
 +		 */
-+		af.settleSamples = 2;
+ 		af.settleSamples = 1;
  		return;
  	}
- 
-@@ -427,7 +580,7 @@
- 				   af.scanStep);
- 		af.position = scanPositions_.front();
- 		af.bestSharpness = 0;
--		af.settleSamples = 1;
-+		af.settleSamples = 2;
- 		return;
- 	}
- 
 @@ -442,9 +595,18 @@
  	const uint64_t average = af.sharpnessCount ?
  		af.sharpnessSum / af.sharpnessCount : 0;
@@ -586,6 +562,19 @@
  } /* namespace libcamera */
 --- a/include/libcamera/internal/software_isp/swstats_cpu.h
 +++ b/include/libcamera/internal/software_isp/swstats_cpu.h
+@@ -41,10 +41,10 @@
+ 	/*
+ 	 * The combination of pipeline + sensor delays means that
+ 	 * exposure changes can take up to 3 frames to get applied.
+-	 * Run stats once every 4 frames to ensure any previous
++	 * Run stats once every 2 frames to ensure any previous
+ 	 * exposure changes have been applied.
+ 	 */
+-	static constexpr uint32_t kStatPerNumFrames = 4;
++	static constexpr uint32_t kStatPerNumFrames = 2;
+ 
+ 	bool isValid() const { return sharedStats_.fd().isValid(); }
+ 
 @@ -126,6 +126,7 @@
  	BayerFormat::Order quadBayerOrder_ = BayerFormat::RGGB;
  
