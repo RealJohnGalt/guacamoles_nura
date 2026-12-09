@@ -1,5 +1,5 @@
 diff --git a/drivers/iio/proximity/vl53l1x-i2c.c b/drivers/iio/proximity/vl53l1x-i2c.c
-index bce238d1b..7cf4574d9 100644
+index bce238d1b..e3865ec78 100644
 --- a/drivers/iio/proximity/vl53l1x-i2c.c
 +++ b/drivers/iio/proximity/vl53l1x-i2c.c
 @@ -21,6 +21,7 @@
@@ -97,10 +97,11 @@ index bce238d1b..7cf4574d9 100644
  };
  
  static const struct {
-@@ -480,6 +508,26 @@ static int vl53l1x_read_proximity(struct vl53l1x_data *data, int *val)
+@@ -480,7 +508,42 @@ static int vl53l1x_read_proximity(struct vl53l1x_data *data, int *val)
  
  	if (FIELD_GET(VL53L1X_RANGE_STATUS_MASK, range_status) !=
  	    VL53L1X_RANGE_STATUS_VALID) {
+-		ret = -EIO;
 +		u16 spads = 0, peak_sig = 0, ambient = 0, raw_mm = 0;
 +
 +		vl53l1x_read_u16(data,
@@ -121,10 +122,26 @@ index bce238d1b..7cf4574d9 100644
 +					       range_status),
 +				     range_status, spads, peak_sig, ambient,
 +				     raw_mm);
- 		ret = -EIO;
++
++		/*
++		 * The chip's raw range estimate remains useful for AF
++		 * seeding even when limit checks reject the measurement
++		 * (sigma/signal/out-of-bounds): it tracked the true
++		 * distance within a few percent in every failing case
++		 * measured.  Return it instead of failing so the
++		 * userspace cache keeps updating during e.g. close-range
++		 * hand movements (status 7 sigma failures).
++		 */
++		if (raw_mm > 0 && raw_mm < 8000) {
++			*val = raw_mm;
++			ret = 0;
++		} else {
++			ret = -EIO;
++		}
  		goto clear_irq;
  	}
-@@ -645,6 +693,20 @@ static int vl53l1x_probe(struct i2c_client *client)
+ 
+@@ -645,6 +708,20 @@ static int vl53l1x_probe(struct i2c_client *client)
  	if (ret)
  		return dev_err_probe(dev, ret, "Failed to enable VDD regulator\n");
  
@@ -145,7 +162,7 @@ index bce238d1b..7cf4574d9 100644
  	/*
  	 * XSHUT held low puts the chip in hardware standby. All register
  	 * state is lost on de-assert so this is functionally a reset.
-@@ -654,6 +716,42 @@ static int vl53l1x_probe(struct i2c_client *client)
+@@ -654,6 +731,42 @@ static int vl53l1x_probe(struct i2c_client *client)
  		return dev_err_probe(dev, PTR_ERR(data->xshut_reset),
  				     "Cannot get reset control\n");
  
@@ -188,7 +205,7 @@ index bce238d1b..7cf4574d9 100644
  	/*
  	 * 1.2 ms max boot duration.
  	 * Datasheet Section 3.6 "Power up and boot sequence".
-@@ -668,13 +766,17 @@ static int vl53l1x_probe(struct i2c_client *client)
+@@ -668,13 +781,17 @@ static int vl53l1x_probe(struct i2c_client *client)
  	if (ret)
  		return ret;
  
@@ -210,7 +227,7 @@ index bce238d1b..7cf4574d9 100644
  	if (ret)
  		return ret;
  
-@@ -697,7 +799,7 @@ static int vl53l1x_probe(struct i2c_client *client)
+@@ -697,7 +814,7 @@ static int vl53l1x_probe(struct i2c_client *client)
  	indio_dev->num_channels = ARRAY_SIZE(vl53l1x_channels);
  	indio_dev->modes = INDIO_DIRECT_MODE;
  
@@ -219,7 +236,7 @@ index bce238d1b..7cf4574d9 100644
  		struct iio_trigger *trig;
  
  		init_completion(&data->completion);
-@@ -715,7 +817,7 @@ static int vl53l1x_probe(struct i2c_client *client)
+@@ -715,7 +832,7 @@ static int vl53l1x_probe(struct i2c_client *client)
  
  		indio_dev->trig = iio_trigger_get(trig);
  

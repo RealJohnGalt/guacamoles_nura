@@ -239,3 +239,18 @@ single scan, no rescan loop. Patches 0031+0032 were merged into a
 single 0031 (the split had generated a duplicate interpolation block
 via patch-base pollution; combined patch verified to apply cleanly
 on the post-0030 tree).
+
+Crash fix (same day): with the new interrupt GPIO wired, close-range
+status-7 (sigma-fail) reads returned instantly on stale completions;
+the cache thread then hammered CCI1 at ~125 Hz until the APSS
+watchdog bit. Fixed by (a) dropping `intr-gpios` from the DTS (back
+to the proven polling wait), (b) 200 ms backoff in the cache thread
+after failed reads, and (c) returning the chip's raw range estimate
+on invalid status in the driver — it tracks true distance within a
+few percent even when limit checks reject (sigma fail at close
+range previously froze the cache and deadened the continuous
+trigger). Verified: palm-cover capture seeds at 251 mm/52 mm and
+back to 714 mm, completions in 0.33–0.45 s, no bursts, no crash.
+Note: running `cam` as root via systemd-run without
+`XDG_RUNTIME_DIR` aborts in libcamera controls (IPA proxy env) —
+unrelated to the camera stack; use a user session env.
