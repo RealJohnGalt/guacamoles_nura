@@ -171,3 +171,27 @@ sub-period allowance for small errors, per-sensor targets.
 6. Add PM8150B GPIO10 IRQ (T4) once ranging is valid.
 7. Optionally re-dump `vendor_b` from the phone for chromatix
    re-extraction (only if Phase 2 empirical tables look anomalous).
+
+## 9. Phase 1 outcome (2026-12-09): T2 works with threshold tuning
+
+Implemented T2 + sensitivity tuning (kernel patch `0061` update, device r95,
+flashed to `boot_b`):
+
+- DTS: `vdd-supply = <0x4f>` (PM8150L LDO1 1.8 V), `pwren-gpios` TLMM26,
+  `intr-gpios` PM8150B GPIO10 (`0xd7`); removed the BOB `laser-vdd-regulator`
+  (TLMM26 conflict with pwren).
+- Driver: pwren asserted between regulator enable and XSHUT release (stock
+  order); intr GPIO mapped via `gpiod_to_irq` when no client IRQ; invalid-range
+  diagnostics (SPADs/peak/ambient/raw_mm — RESULT block added to regmap
+  volatile ranges, without which the new reads returned cached values).
+- Sensitivity: LONG mode now writes sigma thresh `0x03C0` (stock 60 mm tuning)
+  and `MIN_COUNT_RATE_RTN_LIMIT = 0x0010`. The ULD-blob defaults
+  (0x0168 / 0x0080) rejected genuine echoes: at ~2.2 m the chip's own estimate
+  was stable (`raw_mm` ±1%) but peak signal ~0.05–0.1 Mcps sat below the
+  0.25 Mcps limit → status 4 (out-of-bounds).
+
+Results: valid ranging at 0.30 m (303–306 mm) and ~2.24 m (2210–2300 mm,
+near-100% valid at the 0x0010 limit; occasional dropouts when peak dips to
+0x000e). Accuracy ~±1% — ample for AF seeding. Phasecal/RefSpadManagement
+ports remain optional sensitivity improvements if far-range validity needs
+more headroom. Next: Phase 2 empirical focus calibration.

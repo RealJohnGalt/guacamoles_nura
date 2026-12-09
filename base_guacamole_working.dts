@@ -4230,7 +4230,9 @@
 				vl53l1@29 {
 					compatible = "st,vl53l1x";
 					reg = <0x29>;
-					vdd-supply = <0x574>;
+					vdd-supply = <0x4f>;
+					pwren-gpios = <0x4e 0x1a 0x00>;
+					intr-gpios = <0xd7 0x0a 0x00>;
 					xshut-gpios = <0xd4 0x04 0x00>;
 				};
 			};
@@ -7111,18 +7113,6 @@
 		phandle = <0x554>;
 	};
 
-	laser-vdd-regulator {
-		compatible = "regulator-fixed";
-		regulator-name = "laser_vdd";
-		regulator-min-microvolt = <0x2ab980>;
-		regulator-max-microvolt = <0x2ab980>;
-		gpio = <0x4e 0x1a 0x00>;
-		enable-active-high;
-		vin-supply = <0xe2>;
-		pinctrl-names = "default";
-		pinctrl-0 = <0x576>;
-		phandle = <0x574>;
-	};
 
 	uw-vaf-regulator {
 		compatible = "regulator-fixed";

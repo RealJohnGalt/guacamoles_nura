@@ -1,5 +1,5 @@
 diff --git a/drivers/iio/proximity/vl53l1x-i2c.c b/drivers/iio/proximity/vl53l1x-i2c.c
-index bce238d1b..563bbf435 100644
+index bce238d1b..7cf4574d9 100644
 --- a/drivers/iio/proximity/vl53l1x-i2c.c
 +++ b/drivers/iio/proximity/vl53l1x-i2c.c
 @@ -21,6 +21,7 @@
@@ -10,15 +10,44 @@ index bce238d1b..563bbf435 100644
  #include <linux/i2c.h>
  #include <linux/interrupt.h>
  #include <linux/math.h>
-@@ -99,6 +100,7 @@ struct vl53l1x_data {
+@@ -52,6 +53,8 @@
+ #define VL53L1X_REG_RANGE_CONFIG__TIMEOUT_MACROP_B			0x0061
+ #define VL53L1X_REG_RANGE_CONFIG__VCSEL_PERIOD_B			0x0063
+ #define VL53L1X_REG_RANGE_CONFIG__VALID_PHASE_HIGH			0x0069
++#define VL53L1X_REG_RANGE_CONFIG__SIGMA_THRESH_HI			0x0064
++#define VL53L1X_REG_RANGE_CONFIG__MIN_COUNT_RATE_RTN_LIMIT_HI		0x0066
+ #define VL53L1X_REG_SYSTEM__INTERMEASUREMENT_PERIOD			0x006C
+ #define VL53L1X_REG_SD_CONFIG__WOI_SD0					0x0078
+ #define VL53L1X_REG_SD_CONFIG__WOI_SD1					0x0079
+@@ -61,6 +64,9 @@
+ #define VL53L1X_REG_SYSTEM__MODE_START					0x0087
+ #define VL53L1X_REG_RESULT__RANGE_STATUS				0x0089
+ #define VL53L1X_REG_RESULT__FINAL_CROSSTALK_CORRECTED_RANGE_MM_SD0	0x0096
++#define VL53L1X_REG_RESULT__DSS_ACTUAL_EFFECTIVE_SPADS_SD0		0x008C
++#define VL53L1X_REG_RESULT__PEAK_SIGNAL_COUNT_RATE_MCPS_SD0		0x008E
++#define VL53L1X_REG_RESULT__AMBIENT_COUNT_RATE_MCPS_SD0		0x0090
+ #define VL53L1X_REG_RESULT__OSC_CALIBRATE_VAL				0x00DE
+ #define VL53L1X_REG_FIRMWARE__SYSTEM_STATUS				0x00E5
+ #define VL53L1X_REG_IDENTIFICATION__MODEL_ID				0x010F
+@@ -99,6 +105,8 @@ struct vl53l1x_data {
  	struct regmap *regmap;
  	struct completion completion;
  	struct reset_control *xshut_reset;
 +	struct gpio_desc *xshut_gpio;
++	struct gpio_desc *pwren_gpio;
  	enum vl53l1x_distance_mode distance_mode;
  	u8 gpio_polarity;
  	int irq;
-@@ -197,11 +199,16 @@ static int vl53l1x_wait_data_ready(struct vl53l1x_data *data)
+@@ -109,7 +117,7 @@ static const struct regmap_range vl53l1x_volatile_ranges[] = {
+ 			 VL53L1X_REG_GPIO__TIO_HV_STATUS),
+ 	regmap_reg_range(VL53L1X_REG_RESULT__RANGE_STATUS,
+ 			 VL53L1X_REG_RESULT__RANGE_STATUS),
+-	regmap_reg_range(VL53L1X_REG_RESULT__FINAL_CROSSTALK_CORRECTED_RANGE_MM_SD0,
++	regmap_reg_range(VL53L1X_REG_RESULT__DSS_ACTUAL_EFFECTIVE_SPADS_SD0,
+ 			 VL53L1X_REG_RESULT__FINAL_CROSSTALK_CORRECTED_RANGE_MM_SD0 + 1),
+ 	regmap_reg_range(VL53L1X_REG_RESULT__OSC_CALIBRATE_VAL,
+ 			 VL53L1X_REG_RESULT__OSC_CALIBRATE_VAL + 1),
+@@ -197,11 +205,16 @@ static int vl53l1x_wait_data_ready(struct vl53l1x_data *data)
  {
  	unsigned int val;
  
@@ -37,7 +66,7 @@ index bce238d1b..563bbf435 100644
  }
  
  /*
-@@ -275,7 +282,9 @@ static int vl53l1x_chip_init(struct vl53l1x_data *data)
+@@ -275,7 +288,9 @@ static int vl53l1x_chip_init(struct vl53l1x_data *data)
  
  	ret = vl53l1x_wait_data_ready(data);
  	if (ret)
@@ -48,19 +77,75 @@ index bce238d1b..563bbf435 100644
  
  	ret = vl53l1x_clear_irq(data);
  	if (ret)
-@@ -480,6 +489,11 @@ static int vl53l1x_read_proximity(struct vl53l1x_data *data, int *val)
+@@ -314,6 +329,19 @@ static const struct reg_sequence vl53l1x_mode_long[] = {
+ 	{ VL53L1X_REG_SD_CONFIG__WOI_SD1,			0x0D },
+ 	{ VL53L1X_REG_SD_CONFIG__INITIAL_PHASE_SD0,		0x0E },
+ 	{ VL53L1X_REG_SD_CONFIG__INITIAL_PHASE_SD1,		0x0E },
++	/*
++	 * Sensitivity for AF seeding: the ULD default blob leaves
++	 * MIN_COUNT_RATE_RTN_LIMIT at 0x0080 (0.25 Mcps) and sigma thresh
++	 * at 0x0168, which rejects genuine echoes beyond ~1 m on this
++	 * module (peak ~0.05-0.1 Mcps at 2 m, status out-of-bounds).
++	 * Stock long-range tuning uses sigma thresh 60 mm (reg 0x03C0);
++	 * lower the min-rate limit to 0x0020 so far echoes validate and
++	 * let the sigma check judge quality instead.
++	 */
++	{ VL53L1X_REG_RANGE_CONFIG__SIGMA_THRESH_HI,		0x03 },
++	{ VL53L1X_REG_RANGE_CONFIG__SIGMA_THRESH_HI + 1,	0xC0 },
++	{ VL53L1X_REG_RANGE_CONFIG__MIN_COUNT_RATE_RTN_LIMIT_HI,	0x00 },
++	{ VL53L1X_REG_RANGE_CONFIG__MIN_COUNT_RATE_RTN_LIMIT_HI + 1,	0x10 },
+ };
+ 
+ static const struct {
+@@ -480,6 +508,26 @@ static int vl53l1x_read_proximity(struct vl53l1x_data *data, int *val)
  
  	if (FIELD_GET(VL53L1X_RANGE_STATUS_MASK, range_status) !=
  	    VL53L1X_RANGE_STATUS_VALID) {
++		u16 spads = 0, peak_sig = 0, ambient = 0, raw_mm = 0;
++
++		vl53l1x_read_u16(data,
++				 VL53L1X_REG_RESULT__DSS_ACTUAL_EFFECTIVE_SPADS_SD0,
++				 &spads);
++		vl53l1x_read_u16(data,
++				 VL53L1X_REG_RESULT__PEAK_SIGNAL_COUNT_RATE_MCPS_SD0,
++				 &peak_sig);
++		vl53l1x_read_u16(data,
++				 VL53L1X_REG_RESULT__AMBIENT_COUNT_RATE_MCPS_SD0,
++				 &ambient);
++		vl53l1x_read_u16(data,
++				 VL53L1X_REG_RESULT__FINAL_CROSSTALK_CORRECTED_RANGE_MM_SD0,
++				 &raw_mm);
 +		dev_info_ratelimited(regmap_get_device(data->regmap),
-+				     "range invalid: status=%u raw=0x%x\n",
++				     "range invalid: status=%u raw=0x%x spads=%u peak_sig=0x%04x ambient=0x%04x raw_mm=%u\n",
 +				     FIELD_GET(VL53L1X_RANGE_STATUS_MASK,
 +					       range_status),
-+				     range_status);
++				     range_status, spads, peak_sig, ambient,
++				     raw_mm);
  		ret = -EIO;
  		goto clear_irq;
  	}
-@@ -654,6 +668,22 @@ static int vl53l1x_probe(struct i2c_client *client)
+@@ -645,6 +693,20 @@ static int vl53l1x_probe(struct i2c_client *client)
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "Failed to enable VDD regulator\n");
+ 
++	/*
++	 * Stock power sequence (stmvl53l1_power_up_i2c): enable the laser
++	 * rail regulator, then assert pwren, then release XSHUT.  On
++	 * guacamole pwren is TLMM26 and gates the VCSEL supply path;
++	 * without it the chip boots and ranges with status 4 (no signal).
++	 */
++	data->pwren_gpio = devm_gpiod_get_optional(dev, "pwren",
++						    GPIOD_OUT_LOW);
++	if (IS_ERR(data->pwren_gpio))
++		return dev_err_probe(dev, PTR_ERR(data->pwren_gpio),
++				     "Cannot get pwren gpio\n");
++	if (data->pwren_gpio)
++		gpiod_set_value_cansleep(data->pwren_gpio, 1);
++
+ 	/*
+ 	 * XSHUT held low puts the chip in hardware standby. All register
+ 	 * state is lost on de-assert so this is functionally a reset.
+@@ -654,6 +716,42 @@ static int vl53l1x_probe(struct i2c_client *client)
  		return dev_err_probe(dev, PTR_ERR(data->xshut_reset),
  				     "Cannot get reset control\n");
  
@@ -80,10 +165,30 @@ index bce238d1b..563bbf435 100644
 +		gpiod_set_value_cansleep(data->xshut_gpio, 1);
 +	}
 +
++	/*
++	 * Optional interrupt GPIO (stock: PM8150B GPIO10).  Boards that
++	 * wire the interrupt to a plain GPIO instead of a client IRQ get
++	 * the IRQ/buffered path through gpiod_to_irq().
++	 */
++	if (!data->irq) {
++		struct gpio_desc *intr_gpio;
++
++		intr_gpio = devm_gpiod_get_optional(dev, "intr", GPIOD_IN);
++		if (IS_ERR(intr_gpio))
++			return dev_err_probe(dev, PTR_ERR(intr_gpio),
++					     "Cannot get intr gpio\n");
++		if (intr_gpio) {
++			int irq = gpiod_to_irq(intr_gpio);
++
++			if (irq > 0)
++				data->irq = irq;
++		}
++	}
++
  	/*
  	 * 1.2 ms max boot duration.
  	 * Datasheet Section 3.6 "Power up and boot sequence".
-@@ -668,13 +698,17 @@ static int vl53l1x_probe(struct i2c_client *client)
+@@ -668,13 +766,17 @@ static int vl53l1x_probe(struct i2c_client *client)
  	if (ret)
  		return ret;
  
@@ -104,4 +209,22 @@ index bce238d1b..563bbf435 100644
 +	ret = vl53l1x_set_inter_measurement_ms(data, 200);
  	if (ret)
  		return ret;
+ 
+@@ -697,7 +799,7 @@ static int vl53l1x_probe(struct i2c_client *client)
+ 	indio_dev->num_channels = ARRAY_SIZE(vl53l1x_channels);
+ 	indio_dev->modes = INDIO_DIRECT_MODE;
+ 
+-	if (client->irq) {
++	if (data->irq) {
+ 		struct iio_trigger *trig;
+ 
+ 		init_completion(&data->completion);
+@@ -715,7 +817,7 @@ static int vl53l1x_probe(struct i2c_client *client)
+ 
+ 		indio_dev->trig = iio_trigger_get(trig);
+ 
+-		ret = vl53l1x_configure_irq(dev, client->irq, indio_dev);
++		ret = vl53l1x_configure_irq(dev, data->irq, indio_dev);
+ 		if (ret)
+ 			return ret;
  

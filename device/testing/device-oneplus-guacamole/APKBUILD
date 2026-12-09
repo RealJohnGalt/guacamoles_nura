@@ -4,14 +4,14 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=91
+pkgrel=95
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck !strip !tracedeps"
 depends="
 	firmware-oneplus-guacamole
-	linux-postmarketos-qcom-sm8150=7.3.7_p20261209140642-r0
+	linux-postmarketos-qcom-sm8150=7.3.7_p20261209143821-r0
 	mkbootimg
 	alsa-ucm-conf
 	bluez-btmgmt
