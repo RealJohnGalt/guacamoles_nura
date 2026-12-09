@@ -1,0 +1,118 @@
+--- a/sound/soc/codecs/tfa9874.c
++++ b/sound/soc/codecs/tfa9874.c
+@@ -57,6 +57,7 @@
+ 	u8 slot;
+ 	bool configured;
+ 	bool active;
++	u16 ampgain;
+ };
+ 
+ static const struct tfa9874_reg_value tfa9874_0c74_optimal[] = {
+@@ -256,8 +257,14 @@
+ 		return ret;
+ 
+ 	for (i = 0; i < ARRAY_SIZE(tfa9874_device_fields); i++) {
++		u16 value = tfa9874_device_fields[i].value;
++
++		/* AMPGAIN is runtime-adjustable (earpiece gain). */
++		if (tfa9874_device_fields[i].field ==
++		    TFA9874_FIELD(0x52, 5, 8))
++			value = tfa->ampgain;
+ 		ret = tfa9874_update_field(tfa, tfa9874_device_fields[i].field,
+-					   tfa9874_device_fields[i].value);
++					   value);
+ 		if (ret)
+ 			return ret;
+ 	}
+@@ -415,12 +422,81 @@
+ 	.ops = &tfa9874_dai_ops,
+ };
+ 
+-static int tfa9874_component_probe(struct snd_soc_component *component)
++static int tfa9874_ampgain_info(struct snd_kcontrol *kcontrol,
++				struct snd_ctl_elem_info *uinfo)
+ {
+-	snd_soc_component_set_drvdata(component, dev_get_drvdata(component->dev));
++	uinfo->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
++	uinfo->count = 1;
++	uinfo->value.integer.min = 0;
++	uinfo->value.integer.max = 0xff;
++	uinfo->value.integer.step = 0;
+ 	return 0;
+ }
+ 
++static int tfa9874_ampgain_get(struct snd_kcontrol *kcontrol,
++			       struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_component *component =
++		(struct snd_soc_component *)kcontrol->private_data;
++	struct tfa9874 *tfa = snd_soc_component_get_drvdata(component);
++	unsigned int val;
++	int ret;
++
++	mutex_lock(&tfa->lock);
++	if (tfa->configured) {
++		ret = regmap_read(tfa->regmap, 0x52, &val);
++		if (!ret)
++			val = (val >> 5) & 0xff;
++	} else {
++		val = tfa->ampgain;
++		ret = 0;
++	}
++	mutex_unlock(&tfa->lock);
++	if (ret)
++		return ret;
++
++	ucontrol->value.integer.value[0] = val;
++	return 0;
++}
++
++static int tfa9874_ampgain_put(struct snd_kcontrol *kcontrol,
++			       struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_component *component =
++		(struct snd_soc_component *)kcontrol->private_data;
++	struct tfa9874 *tfa = snd_soc_component_get_drvdata(component);
++	unsigned int val = ucontrol->value.integer.value[0];
++	int ret = 0;
++
++	if (val > 0xff)
++		return -EINVAL;
++
++	mutex_lock(&tfa->lock);
++	tfa->ampgain = val;
++	if (tfa->configured)
++		ret = tfa9874_update_field(tfa, TFA9874_FIELD(0x52, 5, 8), val);
++	mutex_unlock(&tfa->lock);
++
++	return ret;
++}
++
++static int tfa9874_component_probe(struct snd_soc_component *component)
++{
++	struct tfa9874 *tfa = dev_get_drvdata(component->dev);
++	struct snd_kcontrol_new ctl = {
++		.iface = SNDRV_CTL_ELEM_IFACE_MIXER,
++		.access = SNDRV_CTL_ELEM_ACCESS_READWRITE,
++		.info = tfa9874_ampgain_info,
++		.get = tfa9874_ampgain_get,
++		.put = tfa9874_ampgain_put,
++	};
++
++	snd_soc_component_set_drvdata(component, tfa);
++	ctl.name = tfa->slot ? "Bottom Speaker AMPGAIN"
++			     : "Top Speaker AMPGAIN";
++	return snd_soc_add_component_controls(component, &ctl, 1);
++}
++
+ static const struct snd_soc_component_driver tfa9874_component_driver = {
+ 	.name = "tfa9874",
+ 	.probe = tfa9874_component_probe,
+@@ -478,6 +554,7 @@
+ 	tfa->dev = &client->dev;
+ 	tfa->slot = client->addr == 0x35;
+ 	mutex_init(&tfa->lock);
++	tfa->ampgain = 0xbe;
+ 	tfa->regmap = devm_regmap_init_i2c(client, &tfa9874_regmap_config);
+ 	if (IS_ERR(tfa->regmap))
+ 		return dev_err_probe(&client->dev, PTR_ERR(tfa->regmap),

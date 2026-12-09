@@ -254,3 +254,16 @@ back to 714 mm, completions in 0.33–0.45 s, no bursts, no crash.
 Note: running `cam` as root via systemd-run without
 `XDG_RUNTIME_DIR` aborts in libcamera controls (IPA proxy env) —
 unrelated to the camera stack; use a user session env.
+
+## 11. Earpiece (receiver) playback (2026-12-09)
+
+Top TFA9874 (0x34) doubles as the earpiece; bottom (0x35) must be
+silent during calls. The hotdog TFA9874 driver had no ALSA controls
+(profile/gain fixed at probe), so patch `0063` adds per-amp AMPGAIN
+controls (`Top/Bottom Speaker AMPGAIN`, raw field at reg 0x52
+bits[12:5], persisted across stream starts via `tfa->ampgain`).
+UCM gains an `Earpiece` device (in HiFi verb): bottom gain 0, top
+gain 128. Verified with a low-level tone via `alsaucm` + `aplay`:
+top speaker only, comfortable volume. Remaining for real calls:
+ASM voice streams (modem ⇄ ADSP) in q6asm — downstream protocol
+port — plus UCM `VoiceCall` verb for callaudiod and a SIM test.
