@@ -1,0 +1,105 @@
+From: guacamole bringup <bringup@localhost>
+Subject: media: i2c: s5k3m5: add 2104x1184@30 binned mode
+
+The 2104x1184 binned mode only ran at 60 fps in the driver.
+At the fixed 602.5 MHz link clock the actual frame rate is
+60.24 fps, which beats audibly against 120 Hz mains lighting
+(120 - 2*60.24 = -0.48 Hz brightness pulsing in preview).
+
+Add the same binned register list with VTS doubled to 3260
+lines: 482 Mpx/s / (4928 * 3260) = 30.00 fps, phase-locked to
+mains flicker.  Max exposure rises to ~33 ms.  Megapixels
+preview-mode scoring prefers this mode over the 60 fps one
+when the config drops the 60 fps entry; libcamera keeps both.
+---
+--- a/drivers/media/i2c/s5k3m5.c
++++ b/drivers/media/i2c/s5k3m5.c
+@@ -691,6 +691,69 @@
+ 	{ CCI_REG16(0x0810), 0x0020 },
+ };
+ 
++
++static const struct cci_reg_sequence s5k3m5_2104x1184_30fps_mode[] = {
++	{ CCI_REG16(0x6214), 0x7971 },
++	{ CCI_REG16(0x6218), 0x7150 },
++	{ S5K3M5_REG_X_ADDR_START,  0x0000 },
++	{ S5K3M5_REG_Y_ADDR_START,  0x0180 },
++	{ S5K3M5_REG_X_ADDR_END,    0x1077 },
++	{ S5K3M5_REG_Y_ADDR_END,    0x0abf },
++	{ S5K3M5_REG_X_OUTPUT_SIZE, 0x0838 },
++	{ S5K3M5_REG_Y_OUTPUT_SIZE, 0x04a0 },
++	{ S5K3M5_REG_VTS, 0x0cbc },
++	{ S5K3M5_REG_HTS, 0x1340 },
++
++	{ CCI_REG16(0x0900), 0x0112 },
++	{ CCI_REG16(0x0380), 0x0001 },
++	{ CCI_REG16(0x0382), 0x0001 },
++	{ CCI_REG16(0x0384), 0x0001 },
++	{ CCI_REG16(0x0386), 0x0003 },
++	{ CCI_REG16(0x0402), 0x1010 },
++	{ CCI_REG16(0x0404), 0x2000 },
++	{ CCI_REG16(0x0350), 0x0004 },
++	{ CCI_REG16(0x0352), 0x0000 },
++
++	/* Clock settings */
++	{ CCI_REG16(0x0136), 0x1800 },
++	{ CCI_REG16(0x013e), 0x0000 },
++	{ CCI_REG16(0x0300), 0x0008 },
++	{ CCI_REG16(0x0302), 0x0001 },
++	{ CCI_REG16(0x0304), 0x0006 },
++	{ CCI_REG16(0x0306), 0x00f1 },
++	{ CCI_REG16(0x0308), 0x0008 },
++	{ CCI_REG16(0x030a), 0x0001 },
++	{ CCI_REG16(0x030c), 0x0000 },
++	{ CCI_REG16(0x030e), 0x0003 },
++	{ CCI_REG16(0x0310), 0x0063 },
++	{ CCI_REG16(0x0312), 0x0001 },
++
++	{ CCI_REG16(0x0b06), 0x0101 },
++	{ CCI_REG16(0x6028), 0x2000 },
++	{ CCI_REG16(0x602a), 0x1ff6 },
++	{ CCI_REG16(0x6f12), 0x0000 },
++	{ CCI_REG16(0x021e), 0x0000 },
++	{ CCI_REG16(0x0202), 0x0100 },
++	{ CCI_REG16(0x0204), 0x0020 },
++	{ CCI_REG16(0x0d00), 0x0101 },
++	{ CCI_REG16(0x0d02), 0x0101 },
++	{ CCI_REG16(0x0114), 0x0301 },
++	{ CCI_REG16(0x0d06), 0x0208 },
++	{ CCI_REG16(0x0d08), 0x0300 },
++	{ CCI_REG16(0x6028), 0x2000 },
++	{ CCI_REG16(0x602a), 0x0f10 },
++	{ CCI_REG16(0x6f12), 0x0003 },
++	{ CCI_REG16(0x602a), 0x0f12 },
++	{ CCI_REG16(0x6f12), 0x0200 },
++	{ CCI_REG16(0x602a), 0x2bc0 },
++	{ CCI_REG16(0x6f12), 0x0001 },
++	{ CCI_REG16(0x0b30), 0x0000 },
++	{ CCI_REG16(0x0b32), 0x0000 },
++	{ CCI_REG16(0x0b34), 0x0001 },
++	{ CCI_REG16(0x0804), 0x0200 },
++	{ CCI_REG16(0x0810), 0x0020 },
++};
++
+ static const struct s5k3m5_mode s5k3m5_supported_modes[] = {
+ 	{
+ 		.width = 4208,
+@@ -705,6 +768,18 @@
+ 		},
+ 	},
+ 	{
++		.width = 2104,
++		.height = 1184,
++		.crop = { 0, 376, 4208, 2368 },
++		.hts = 4928,
++		.vts = 3260,
++		.exposure = 256,
++		.reg_list = {
++			.regs = s5k3m5_2104x1184_30fps_mode,
++			.num_regs = ARRAY_SIZE(s5k3m5_2104x1184_30fps_mode),
++		},
++	},
++	{
+ 		.width = 2104,
+ 		.height = 1184,
+ 		.crop = { 0, 376, 4208, 2368 },
