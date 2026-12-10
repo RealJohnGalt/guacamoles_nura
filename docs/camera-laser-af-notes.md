@@ -267,3 +267,40 @@ gain 128. Verified with a low-level tone via `alsaucm` + `aplay`:
 top speaker only, comfortable volume. Remaining for real calls:
 ASM voice streams (modem ⇄ ADSP) in q6asm — downstream protocol
 port — plus UCM `VoiceCall` verb for callaudiod and a SIM test.
+
+## 12. Voice call audio — q6voice port (2026-12-09/10)
+
+Root cause of "no backend DAIs enabled": missing switches
+(`QUATERNARY_MI2S_RX Voice Mixer VoiceMMode1` /
+`VoiceMMode1 Capture Mixer SLIMBUS_0_TX`); with the switches set,
+DPCM walks `VOICEMMODE1_DL1 -> QUAT_MI2S_RX Voice Mixer ->
+QUAT_MI2S_RX (q6afe) -> "Quaternary MI2S Playback"` and connects the
+Speaker BE. Second blocker: writes failed EINVAL at
+`pcm_sanity_check` — q6voice-dai had no `.pcm_new` DMA allocation
+(q6asm does via `snd_pcm_set_fixed_buffer_all`). Data never flows
+through the host buffer: downstream `msm-pcm-voice-v2` has no
+copy/pointer either; the CVP session routes audio inside the ADSP
+(modem <-> CVP <-> AFE ports) and the host PCM open creates it.
+
+Port (kernel patch `0064`, from sdm845-mainline; INT*_MI2S names in
+q6voice-dai.c renamed to LPI_MI2S_* to match our 7.3 q6afe widget
+names, otherwise DAPM routes fail and the card won't register):
+q6voice.c/q6voice-dai.c/q6cvp/q6cvs/q6mvm + dt-bindings INT aliases
+(149-162) + `CONFIG_SND_SOC_QDSP6_Q6VOICE=m`. DTS: `apr-service@9/a/b`
+(q6mvm/q6cvs/q6cvp) + `voicemmode1-dai-link` (cpu dai `<0x578 0x01>`).
+Verified without SIM: card registers device 11 VoiceMMode1; opening
+hw:0,11 both directions + prepare runs the CVP session (AFE ports
+start, both TFAs unmute); writei accepts frames.
+
+Userspace: q6voiced (local aport from gitlab.nura.eco/nura/q6voiced
+0.3.1 — the pmOS mirror dropped the package, both APK URLs 404) opens
+the PCM on oFono/ModemManager call-active and prepares TX+RX (never
+reads/writes). Device pkg installs `/usr/share/q6voiced/q6voiced.conf`
+(`q6voice_card=0`, `q6voice_device=11`) — read by the systemd unit
+via EnvironmentFile; enable state persists via `/etc/systemd/system`
+(preset file disables units not listed in 80-guacamole.preset).
+UCM `VoiceCall` verb (from enchilada pattern): MM switches + voice
+mixer switches + AMIC4 mic path; Earpiece/Speaker/Mic devices
+replicate HiFi. callaudiod/WirePlumber route call audio via the
+MultiMedia PCMs; q6voiced owns the voice PCM. Kernel `…191706` /
+device r105 flashed to `boot_b`. Real call test pending a SIM.

@@ -1,0 +1,38 @@
+# Contributor: Casey Connolly <kcxt@postmarketos.org>
+pkgname=q6voiced
+pkgver=0.3.1
+pkgrel=0
+pkgdesc="Userspace QDSP6 voice driver daemon listing on oFono/ModemManager"
+url="https://gitlab.nura.eco/nura/q6voiced"
+# armhf: tinyalsa/alsa headers only issues are arch-independent, keep all
+arch="all"
+license="MIT"
+makedepends="meson alsa-lib-dev dbus-dev"
+subpackages="$pkgname-openrc $pkgname-systemd"
+source="$pkgname-$pkgver.tar.gz::https://gitlab.nura.eco/nura/q6voiced/-/archive/$pkgver/q6voiced-$pkgver.tar.gz"
+
+build() {
+	abuild-meson . output
+	meson compile -C output
+}
+
+package() {
+	DESTDIR="$pkgdir" meson install --no-rebuild -C output
+}
+
+openrc() {
+	pkgdesc="OpenRC service for q6voiced"
+	depends="$pkgname=$pkgver-r$pkgrel"
+	install_if="$pkgname=$pkgver-r$pkgrel openrc"
+	amove etc/init.d/q6voiced
+}
+
+systemd() {
+	pkgdesc="Systemd service for q6voiced"
+	depends="$pkgname=$pkgver-r$pkgrel"
+	install_if="$pkgname=$pkgver-r$pkgrel systemd"
+	amove usr/lib/systemd/system/q6voiced.service
+}
+sha512sums="
+ab41adb9724747054b660794df7bcb73afb55f5ce086a5b3f9b1c8107048a7febb54a6e3415a47f01d2b715f9012a9508ca17a9f84b72061503d214b01b1bbb0  q6voiced-0.3.1.tar.gz
+"

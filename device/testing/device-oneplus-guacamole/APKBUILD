@@ -4,14 +4,14 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=100
+pkgrel=105
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck !strip !tracedeps"
 depends="
 	firmware-oneplus-guacamole
-	linux-postmarketos-qcom-sm8150=7.3.7_p20261209163445-r0
+	linux-postmarketos-qcom-sm8150=7.3.7_p20261209191706-r0
 	mkbootimg
 	alsa-ucm-conf
 	bluez-btmgmt
@@ -25,6 +25,8 @@ depends="
 	iio-sensor-proxy-udev
 	postmarketos-base
 	msm-modem
+	q6voiced
+	q6voiced-systemd
 	rmtfs
 	tqftpserv
 "
@@ -53,6 +55,8 @@ source="
 	99-wifi-powersave.conf
 	10-wifi-wowlan
 	HiFi.conf
+	VoiceCall.conf
+	q6voiced.conf
 	guacamole.conf
 	guacamole-bdaddr
 	guacamole-bdaddr.service
@@ -121,8 +125,14 @@ package() {
 	# ALSA UCM: TFA9874 speakers on QUAT_MI2S_RX, handset mic on SLIMBUS_0_TX.
 	install -Dm644 "$srcdir/HiFi.conf" \
 		"$pkgdir/usr/share/alsa/ucm2/OnePlus/guacamole/HiFi.conf"
+	install -Dm644 "$srcdir/VoiceCall.conf" \
+		"$pkgdir/usr/share/alsa/ucm2/OnePlus/guacamole/VoiceCall.conf"
 	install -Dm644 "$srcdir/guacamole.conf" \
 		"$pkgdir/usr/share/alsa/ucm2/conf.d/sm8150/OnePlus 7 Pro.conf"
+
+	# q6voiced: opens the VoiceMMode1 PCM (card 0, device 11) for calls.
+	install -Dm644 "$srcdir/q6voiced.conf" \
+		"$pkgdir/usr/share/q6voiced/q6voiced.conf"
 
 	# Bluetooth: stable public address derived from the factory Wi-Fi MAC.
 	install -Dm755 "$srcdir/guacamole-bdaddr" "$pkgdir/usr/libexec/guacamole-bdaddr"
@@ -299,7 +309,9 @@ c32b679c7d9cc8745ab6ca538473fa46dc96122e2b99823fe54aed06701fb921708c4e2f9d115d1d
 950682509b6ce8aab67583bd814a67988390287ff4883789bdf5a064d5b8bc2e53a27a10ddd1092f1ec9c5317d4340f5fda6c62f6b6d8c454257a3eb50d2ba1d  99-wifi-powersave.conf
 09251783365a3c3128e794baee6e5f5bd7b543fc46c707c558519e81f2efa71d2d2223cca321e243a0887beeab1460577d0081e2d3bdd8d78930a4b4512c5ea2  10-wifi-wowlan
 7dec8974c4b58604fb85f8fb0720ddd508676d31343010d49827a910e1fca64b2f442188b191b9165fd55a01c28df50213d8cdb8997825fefe3c51a43066746c  HiFi.conf
-b3dc15594284308d6d413d0b54d7d24246514e747eaf1b39999c417a5340b243ce4e7d3d250cc8134ab7ea02e6261c6d0b43b2bdc693370fb7ba9e2d31247bbc  guacamole.conf
+2ca565bee62313019b314301e4b3ce48153979a1df7339de6b2a36f6c58a6f8034c2877ed1adc120e5f10ca846aeec78833b91f2880962867ddd50e62f42f8d2  VoiceCall.conf
+af5e055d4485a6f5fc288a671931c492bd6dee1df977551e99004c8ae472c4bd4b88ad9b2e3ec3a1e9bd70182cc36d75d5e1ce8a63bd502dcdf3cc973271c3cb  q6voiced.conf
+f7dffe476f2958d7585f3dbd5b868b7a4c92d0312beb7f67f0fd85161e6e67199e8230489d8f5ac3a68e6c2b690687fe3a32ef9cd982f48024bcd115d04bf730  guacamole.conf
 13d7118458c6eb54c59b76d24ad2cd19f90f4227bc6dc38f2da82e74d638f998d4fbe3baf09f5c96d7309510138575b671efe2c0a819adbadf6f9e8be0f98bee  guacamole-bdaddr
 0a475cbb04f25cd09c943deed6109cf0a9367ceda57284b18a6ce80402f9cd802f352bca06df5305cc64b5845149c09804dd44604aab31dfb090dea29befb5a7  guacamole-bdaddr.service
 2a1b701c9efb5281e2db68932a9d832421fdfa6272094f6aa184c2959cee3370b8725e4c07c671b555a2a4021740ceab7b62ebf119b702ef810c848664c9116f  90-guacamole-bdaddr.rules

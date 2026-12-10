@@ -5511,6 +5511,33 @@
 							#sound-dai-cells = <0x00>;
 						};
 					};
+
+					apr-service@9 {
+						compatible = "qcom,q6mvm";
+						reg = <0x09>;
+
+						q6voicedai: dais {
+							compatible = "qcom,q6voice-dais";
+							#address-cells = <0x01>;
+							#size-cells = <0x00>;
+							#sound-dai-cells = <0x01>;
+							phandle = <0x578>;
+
+							dai@1 {
+								reg = <0x01>;
+							};
+						};
+					};
+
+					apr-service@a {
+						compatible = "qcom,q6cvs";
+						reg = <0x0a>;
+					};
+
+					apr-service@b {
+						compatible = "qcom,q6cvp";
+						reg = <0x0b>;
+					};
 				};
 
 				fastrpc {
@@ -6226,6 +6253,14 @@
 
 			codec {
 				sound-dai = <&wcd9340 3>;
+			};
+		};
+
+		voicemmode1-dai-link {
+			link-name = "VoiceMMode1";
+
+			cpu {
+				sound-dai = <0x578 0x01>;
 			};
 		};
 	};
