@@ -5252,7 +5252,6 @@
 						led-max-microamp = <0x493e0>;
 						flash-max-microamp = <0xf4240>;
 						flash-max-timeout-us = <0x138800>;
-						function-enumerator = <0x0>;
 					};
 
 					led-1 {

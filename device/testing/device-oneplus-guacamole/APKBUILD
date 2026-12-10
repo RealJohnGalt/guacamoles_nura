@@ -4,14 +4,14 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=119
+pkgrel=121
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck !strip !tracedeps"
 depends="
 	firmware-oneplus-guacamole
-	linux-postmarketos-qcom-sm8150=7.3.7_p20261210112338-r0
+	linux-postmarketos-qcom-sm8150=7.3.7_p20261210131048-r0
 	mkbootimg
 	alsa-ucm-conf
 	bluez-btmgmt
@@ -359,7 +359,7 @@ c862a22ac75225f4c41e36afeb8619523528f059042140b99c11654d60ea359d5b997a9d4c4cb360
 81cf37c601c90e6b208bfcb1dac19d11ec553681958fc2a8ef7f75343a784a7f323e7fefd95780c6e14b0ec0076ac2e2d4a7f43c301d5ddbec8451e070d7504c  guacamole-sensors-registry.service
 6aaa3a7da243fe9ab85065f7894e6bde4004a0ed88714ac06d137804e49426820cb78c4d27137cf6c9e885b6511082a572e76096c6624d541ef6a667b4eadea1  iio-sensor-proxy-guacamole.conf
 ba39e3ba11433ffc5d0673ab46febff968b7841b7b3d7dd1002f44bc3cd00ba7615b3d13f1dcb92e4d603ef39e8152ba25ad7e53fd63efa4df3d5c61ed6f5fd8  guacamole-sensors-20261125.tar.gz
-9c5f10a0b715fce37323e76517856d35eb7b99040fdccd56e14f81cd78481baf25e05a0d84f45868b9eb2453e4f2289a2b325350c6fa6a937ea933aa463eb718  sm8150-oneplus-guacamole.dtb
+14058926d60666c563ba21230720ccca0bf363333158942870a1bf87c89f06db671920d09b2c4db23361aa5d1c75c091264e8e28fb235437b14c925a0c20dec6  sm8150-oneplus-guacamole.dtb
 3c9eb2facc3798354ee0ba09d0b5d5b7cff6ee5342420cb641f68f9514ccb81d509513bc8afbd0ae504e58b103945ae6c455f5b8ca1d0071b108cba7c5eb139f  70-guacamole-haptics.rules
 6d8b5462f557332a75adef2707fb6cbcdfdbcec1ba3f194a21d2a45f31dba123e610d381e9c3550b1ffe568ae0ae647afea19fc232f9a50770c7643e5e043fff  feedbackd-oneplus-guacamole.json
 "
