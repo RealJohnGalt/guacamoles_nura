@@ -1,0 +1,144 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: guacamole bringup <bringup@localhost>
+Date: Thu, 10 Dec 2026 00:45:00 -0500
+Subject: [PATCH 0067] drm/msm: restart a halted SQE after state capture
+ and make GPU recovery work without a GDSC collapse
+
+a6xx_gpu_state_get() halts the SQE (CP_SQE_CNTL=3) for the snapshot
+and nothing ever restarts it: needs_hw_init stays false, so the next
+submission runs against the halted SQE, hang-detect fires, and
+recovery is supposed to power-cycle the GPU via runtime PM.  On
+guacamole the device package forbids GPU runtime PM
+(90-guacamole-gpu-pm.rules sets power/control=on, because a full
+GMU restart cycle reset the SoC on 6.17), so recover's
+pm_runtime_put_sync() never suspends the device, the CX GDSC never
+collapses ("cx gdsc didn't collapse"), the resume callback that
+sets needs_hw_init never runs, hw_init is a no-op, and the SQE stays
+halted forever: every submission hangs, hangcheck loops at ~0.5 Hz
+with a 1 s GDSC timeout each cycle, phoc churns recreating its
+renderer, and the APSS watchdog eventually bites (Sahara 900e,
+seen at unlock on 2026-12-09).  Reproduced by reading
+/sys/kernel/debug/dri/0/gpu (state capture) and then submitting:
+first submit faults, hangcheck recoveries loop indefinitely.
+
+Fix all three places state capture can strand a halted SQE:
+
+- msm_gpu_open() (debugfs snapshot) and msm_gpu_crashstate_capture()
+  (fault/hangcheck capture) set needs_hw_init=true after a capture,
+  so the next use re-runs hw_init instead of submitting to a
+  halted SQE.
+- a6xx_recover() no longer relies on the pm resume callback to set
+  needs_hw_init: force it before hw_init, and if the CX GDSC did
+  not collapse, pulse a6xx_gpu_sw_reset() to clear stale GPU state
+  without a power cycle.
+- a6xx hw_init(): writing CP_SQE_CNTL=1 does not restart a live
+  but halted SQE (cp_init's idle wait times out with rptr/wptr =
+  0/12 and the first submission faults with a CP opcode error).
+  Detect the halt bit and pulse sw_reset before programming
+  registers; after a power collapse the register reads 0 and this
+  is skipped.
+
+Verified on device (kernel _p20261210004209 / device r113):
+debugfs gpu read while idle and while rendering, followed by DPMS
+on / glmark2 submits, produces zero gpu faults and zero hangchecks
+(pre-fix: fault + infinite hangcheck loop); one s2idle
+suspend/resume cycle (-s 20) succeeds with no GPU errors.
+---
+diff --git a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
+index 4fb6bd874..72495e719 100644
+--- a/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
++++ b/drivers/gpu/drm/msm/adreno/a6xx_gpu.c
+@@ -1209,6 +1209,19 @@ static int hw_init(struct msm_gpu *gpu)
+ 
+ 	gpu_write(gpu, REG_A6XX_RBBM_SECVID_TSB_CNTL, 0);
+ 
++	/*
++	 * If the SQE is alive but halted (crashstate capture writes
++	 * CP_SQE_CNTL=3), programming CP_SQE_CNTL=1 below does not restart
++	 * it: cp_init's idle wait times out (rptr/wptr = 0/12) and the
++	 * first submission faults with a CP opcode error.  A halted SQE
++	 * only comes back with a reset, so pulse sw_reset first.  After a
++	 * power collapse CP_SQE_CNTL reads back 0 and this is skipped.
++	 */
++	if (gpu_read(gpu, REG_A6XX_CP_SQE_CNTL) & 2) {
++		a6xx_gpu_sw_reset(gpu, true);
++		a6xx_gpu_sw_reset(gpu, false);
++	}
++
+ 	if (adreno_is_a619_holi(adreno_gpu))
+ 		a6xx_sptprac_enable(gmu);
+ 
+@@ -1633,9 +1646,24 @@ static void a6xx_recover(struct msm_gpu *gpu)
+ 	/* And the final one from recover worker */
+ 	pm_runtime_put_sync(&gpu->pdev->dev);
+ 
+-	if (!wait_for_completion_timeout(&gmu->pd_gate, msecs_to_jiffies(1000)))
++	if (!wait_for_completion_timeout(&gmu->pd_gate, msecs_to_jiffies(1000))) {
+ 		DRM_DEV_ERROR(&gpu->pdev->dev, "cx gdsc didn't collapse\n");
+ 
++		/*
++		 * The runtime-PM cycle above did not power-cycle the GPU
++		 * (e.g. runtime PM is forbidden via power/control=on, so
++		 * pm_runtime_put_sync() never suspended the device and the
++		 * resume callback that sets needs_hw_init never ran).
++		 * Without a power cycle no stale state is cleared and the
++		 * SQE stays halted by the crashstate capture, wedging the
++		 * GPU in a hangcheck loop.  Reset the GPU core directly
++		 * and force hw_init below so the SQE and ringbuffer are
++		 * set up again even without a GDSC collapse.
++		 */
++		a6xx_gpu_sw_reset(gpu, true);
++		a6xx_gpu_sw_reset(gpu, false);
++	}
++
+ 	dev_pm_genpd_remove_notifier(gmu->cxpd);
+ 
+ 	pm_runtime_use_autosuspend(&gpu->pdev->dev);
+@@ -1648,6 +1676,8 @@ static void a6xx_recover(struct msm_gpu *gpu)
+ 	gpu->active_submits = active_submits;
+ 	mutex_unlock(&gpu->active_lock);
+ 
++	/* See above: don't rely on the pm resume callback to set this. */
++	gpu->needs_hw_init = true;
+ 	msm_gpu_hw_init(gpu);
+ 	a6xx_gpu->hung = false;
+ }
+diff --git a/drivers/gpu/drm/msm/msm_debugfs.c b/drivers/gpu/drm/msm/msm_debugfs.c
+index f12701e28..2898f02e0 100644
+--- a/drivers/gpu/drm/msm/msm_debugfs.c
++++ b/drivers/gpu/drm/msm/msm_debugfs.c
+@@ -87,6 +87,15 @@ static int msm_gpu_open(struct inode *inode, struct file *file)
+ 	pm_runtime_get_sync(&gpu->pdev->dev);
+ 	msm_gpu_hw_init(gpu);
+ 	show_priv->state = gpu->funcs->gpu_state_get(gpu);
++	/*
++	 * State capture halts the SQE (a6xx_gpu_state_get() writes
++	 * CP_SQE_CNTL=3) and nothing restarts it.  Without this, the next
++	 * submission stalls against the halted SQE until hangcheck fires,
++	 * and recovery may never restart it either if the CX GDSC does not
++	 * collapse (e.g. when runtime PM is forbidden).  Force a hw_init
++	 * on the next use so the SQE and ringbuffer are set up again.
++	 */
++	gpu->needs_hw_init = true;
+ 	pm_runtime_put_sync(&gpu->pdev->dev);
+ 
+ 	mutex_unlock(&gpu->lock);
+diff --git a/drivers/gpu/drm/msm/msm_gpu.c b/drivers/gpu/drm/msm/msm_gpu.c
+index 0c2c35636..c4de41b56 100644
+--- a/drivers/gpu/drm/msm/msm_gpu.c
++++ b/drivers/gpu/drm/msm/msm_gpu.c
+@@ -379,6 +379,14 @@ static void msm_gpu_crashstate_capture(struct msm_gpu *gpu,
+ 	if (IS_ERR_OR_NULL(state))
+ 		return;
+ 
++	/*
++	 * State capture halts the SQE on a6xx and nothing restarts it, so
++	 * require hw_init before the GPU is used again.  Recovery forces
++	 * hw_init as well (a6xx_recover()); this covers captures that are
++	 * not followed by a recovery (fault capture, debugfs).
++	 */
++	gpu->needs_hw_init = true;
++
+ 	/* Fill in the additional crash state information */
+ 	state->comm = kstrdup(comm, GFP_KERNEL);
+ 	state->cmd = kstrdup(cmd, GFP_KERNEL);
