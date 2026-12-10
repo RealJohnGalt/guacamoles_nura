@@ -1,0 +1,57 @@
+From: guacamole bringup <bringup@localhost>
+Subject: fastrpc: tolerate already-assigned SCM pool on SDSP reprobe
+
+After an SLPI crash (which happens on every s2idle resume), the
+remoteproc recovery reprobes the fastrpc rpmsg driver, but
+qcom_scm_assign_mem() fails with -EINVAL: the shared pool is
+still assigned to the DSP VMIDs from the first probe, and
+assigning it back to HLOS in fastrpc_rpmsg_remove() is not
+possible for SDSP (the ADSP-only remote-heap caching this
+platform ships never caches the SDSP region, and TZ refuses
+transfers from the crashed subsystem besides).  The probe
+failure (rpmsg_dev_probe: failed: -22) left /dev/fastrpc-sdsp
+gone for good, hexagonrpcd restart-looping, and the sensor
+stack dead until reboot.
+
+The desired end state after a successful first assign is
+exactly "HLOS + DSP VMIDs own the pool", so on a reprobe
+(-EINVAL after a successful assign earlier in this boot) warn
+and continue instead of failing the probe.  A first-probe
+-EINVAL still fails as before.
+---
+--- a/drivers/misc/fastrpc.c
++++ b/drivers/misc/fastrpc.c
+@@ -2515,6 +2515,7 @@
+ 	struct resource res;
+ 	u64 src_perms;
+ 	int err;
++	static bool pool_assigned;
+ 
+ 	/* Only SDSP and ADSP domains use a reserved remote heap region */
+ 	if (domain_id != SDSP_DOMAIN_ID && domain_id != ADSP_DOMAIN_ID)
+@@ -2544,8 +2545,24 @@
+ 		return 0;
+ 
+ 	src_perms = BIT(QCOM_SCM_VMID_HLOS);
+-	return qcom_scm_assign_mem(res.start, resource_size(&res), &src_perms,
++	err = qcom_scm_assign_mem(res.start, resource_size(&res), &src_perms,
+ 				  cctx->vmperms, cctx->vmcount);
++	if (!err) {
++		pool_assigned = true;
++	} else if (err == -EINVAL && pool_assigned) {
++		/*
++		 * Reprobe after remoteproc recovery: the region is
++		 * still assigned to the DSP VMIDs from the first
++		 * probe, because fastrpc_rpmsg_remove() cannot assign
++		 * it back to HLOS (TZ refuses transfers from the
++		 * crashed subsystem).  The desired end state already
++		 * holds, so tolerate the -EINVAL instead of failing
++		 * the probe and losing /dev/fastrpc-sdsp for good.
++		 */
++		dev_warn(rdev, "fastrpc pool already assigned, continuing\n");
++		err = 0;
++	}
++	return err;
+ }
+ 
+ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
