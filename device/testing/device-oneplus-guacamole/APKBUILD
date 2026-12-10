@@ -4,7 +4,7 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=121
+pkgrel=122
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -28,6 +28,7 @@ depends="
 	megapixels=2.1.0-r9
 	libmegapixels=0.2.3-r10
 	libdng=0.2.2-r1
+	discover
 	q6voiced
 	q6voiced-systemd
 	rmtfs
