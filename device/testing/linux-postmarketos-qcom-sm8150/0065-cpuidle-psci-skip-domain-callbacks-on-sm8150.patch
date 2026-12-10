@@ -1,0 +1,26 @@
+diff --git a/drivers/cpuidle/cpuidle-psci.c b/drivers/cpuidle/cpuidle-psci.c
+index b250d0dde..404e221a7 100644
+--- a/drivers/cpuidle/cpuidle-psci.c
++++ b/drivers/cpuidle/cpuidle-psci.c
+@@ -265,10 +265,18 @@ static int psci_dt_cpu_init_topology(struct cpuidle_driver *drv,
+ 	 * of a shared state for the domain, assumes the domain states are all
+ 	 * deeper states. On PREEMPT_RT the hierarchical topology is limited to
+ 	 * s2ram and s2idle.
++	 *
++	 * SM8150 workaround: with the domain callbacks assigned, entering
++	 * suspend-to-idle hangs the AP (PSCI CPU_SUSPEND with the OSI
++	 * composite state never returns on the RTC alarm / power-key wakeup;
++	 * the APSS watchdog bites after ~30 s). Runtime idle through the
++	 * domain path works, and s2idle through the plain per-CPU path
++	 * (psci_enter_idle_state, which dt_init_idle_driver installs)
++	 * suspends and resumes reliably, so do not assign either domain
++	 * callback: the deepest state keeps the plain callback for both
++	 * runtime idle and s2idle. This loses the cluster-level composite
++	 * state (0x4100c244) but keeps per-CPU rail collapse.
+ 	 */
+-	drv->states[state_count - 1].enter_s2idle = psci_enter_s2idle_domain_idle_state;
+-	if (!IS_ENABLED(CONFIG_PREEMPT_RT))
+-		drv->states[state_count - 1].enter = psci_enter_domain_idle_state;
+ 
+ 	return 0;
+ }

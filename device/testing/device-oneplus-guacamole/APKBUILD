@@ -4,14 +4,14 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=105
+pkgrel=109
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck !strip !tracedeps"
 depends="
 	firmware-oneplus-guacamole
-	linux-postmarketos-qcom-sm8150=7.3.7_p20261209191706-r0
+	linux-postmarketos-qcom-sm8150=7.3.7_p20261209214145-r0
 	mkbootimg
 	alsa-ucm-conf
 	bluez-btmgmt
@@ -163,7 +163,10 @@ package() {
 	install -Dm644 "$srcdir/guacamole-chgctrl.service" \
 		"$pkgdir/usr/lib/systemd/system/guacamole-chgctrl.service"
 
-	# Disable little-cluster rail-collapse idle state (7.3 resume hang workaround).
+	# Disable little-cluster rail-collapse idle state (PSCI resume hang
+	# workaround; kernel patch 0065 removes the deterministic s2idle
+	# domain-path hang, this avoids the remaining firmware wakeup
+	# flakiness on the little rail).
 	install -Dm755 "$srcdir/guacamole-little-idle.sh" \
 		"$pkgdir/usr/libexec/guacamole-little-idle.sh"
 	install -Dm644 "$srcdir/guacamole-little-idle.service" \
