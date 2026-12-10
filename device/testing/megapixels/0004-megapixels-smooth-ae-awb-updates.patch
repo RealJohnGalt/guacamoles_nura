@@ -1,0 +1,51 @@
+From: guacamole bringup <bringup@localhost>
+Subject: megapixels: smooth AE/AWB updates in process_aaa
+
+The AAA loop stepped exposure/gain by 25% per call and snapped
+AWB gains straight to the new grey-world estimate.  On
+qcom-camss the per-frame statistics swing with flicker and
+scene motion, so the exposure hunted visibly (gain value_req
+oscillating by hundreds between consecutive AAA calls) and a
+single noisy frame could slam the AWB gains to the clamp.
+
+- update_exp(): step by value/6 (~0.2 EV) instead of value/4.
+- AWB: EMA-smooth the red/blue shading gains (alpha 0.35)
+  instead of assigning the new estimate directly.
+
+---
+diff --git a/src/process_pipeline.c b/src/process_pipeline.c
+index 4b37afb..4bab328 100644
+--- a/src/process_pipeline.c
++++ b/src/process_pipeline.c
+@@ -481,14 +481,14 @@ focus_stats(struct focus_stats *stats, const unsigned int *frame, const int widt
+ 	stats->sharp = sharp;
+ }
+ 
+-/* This does approximately 0.3 EV steps */
++/* This does approximately 0.2 EV steps */
+ static void
+ update_exp(controlstate *control, int direction)
+ {
+ 	int step = 0;
+ 	int min_step = 4;
+ 
+-	step = control->value / 4;
++	step = control->value / 6;
+ 	step = step < min_step ? min_step : step;
+ 	control->value_req = control->value + (step * direction);
+ }
+@@ -639,8 +639,12 @@ process_aaa()
+                         float new_r = g / clamp_float(r, 1.0f, 999.0f);
+                         float new_b = g / clamp_float(b, 1.0f, 999.0f);
+ 
+-                        state_proc.red = clamp_float(new_r, 0.01f, 4.0f);
+-                        state_proc.blue = clamp_float(new_b, 0.01f, 4.0f);
++                        /* Smooth AWB gains (EMA) so single noisy AAA
++                         * frames cannot slam them to the clamp. */
++                        float target_r = clamp_float(new_r, 0.01f, 4.0f);
++                        float target_b = clamp_float(new_b, 0.01f, 4.0f);
++                        state_proc.red += (target_r - state_proc.red) * 0.35f;
++                        state_proc.blue += (target_b - state_proc.blue) * 0.35f;
+                 }
+         }
+ 

@@ -1,0 +1,36 @@
+maintainer="Stefan Hansson <newbyte@postmarketos.org>"
+pkgname=libmegapixels
+pkgver=0.2.3
+pkgrel=10
+pkgdesc="Device abstraction for the Megapixels application"
+url="https://libme.gapixels.me"
+arch="all"
+license="GPL-3.0-or-later"
+makedepends="libconfig-dev linux-headers meson"
+subpackages="$pkgname-dev"
+source="https://gitlab.com/megapixels-org/libmegapixels/-/archive/$pkgver/libmegapixels-$pkgver.tar.gz
+	0001-libmegapixels-align-row-padding-to-16.patch
+	0002-libmegapixels-find-lens-by-i2c-bus.patch
+	0003-libmegapixels-aaa-average-over-midrange-only.patch
+	"
+
+build() {
+	abuild-meson \
+		output .
+	meson compile -C output
+}
+
+check() {
+	meson test --print-errorlogs -C output
+}
+
+package() {
+	DESTDIR="$pkgdir" meson install --no-rebuild -C output
+}
+
+sha512sums="
+7ba62991b8ad3f06ef0797d873874e5367eb2ac2793b72df7a668d9aa4cbff9719a9b83c73b6dc41bebc658a137a3a31aecea62e6dee775c7eda1a7354c57430  libmegapixels-0.2.3.tar.gz
+359836ad06a53f02e9fc0284b42b09e2f2f028c4273e17527211d25d24a1a01dfc04e64c98f33bd64eec8ff32fe9c0fc9711eb1c1fa269d04e3763b2d17aa66f  0001-libmegapixels-align-row-padding-to-16.patch
+eb227dc8a67ac521a545e026bcfe2c390606cbe29b5f474b293251e31dd9ed4df47e4b39044fda94fa6908a15977d686e39401e0bcbf690103cfaa4e4080d285  0002-libmegapixels-find-lens-by-i2c-bus.patch
+7c1b689d6a738eb90ecb08b9edf72cbdf3fe02e651edd995044eccaeaceff080d57a1c34815e20aadd3055d1e3708b613dfb61b1529312329f02ea078e9e15bd  0003-libmegapixels-aaa-average-over-midrange-only.patch
+"

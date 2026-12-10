@@ -1,0 +1,32 @@
+From: guacamole bringup <bringup@localhost>
+Subject: libdng: use tight stride for scanlines after repacking
+
+libdng_write_with_thumbnail() repacks the frame to tight rows when
+needs_repack is set (libdng_repack honours the driver stride
+dng->stride on the source side), but the TIFF scanline loop below
+then still offsets rows by dng->stride into the *repacked* buffer.
+On qcom-camss (SM8150) the driver stride is 5008 for a 4000px
+RGGB10P frame (16-byte row alignment), so every row after the
+first is read 8 bytes late and the written DNG shears by 8 bytes
+per row across the whole image.
+
+After a repack the buffer is tight, so use the tight row size
+(ceil(width * bit_depth / 8)) for the scanline loop.  Without a
+repack the driver stride is still the source stride and is used
+as before.
+
+---
+--- a/src/libdng.c
++++ b/src/libdng.c
+@@ -535,6 +535,11 @@
+ 	TIFFSetField(tif, DNGTAG_WHITELEVEL, 1, &dng->whitelevel);
+ 
+ 	unsigned int stride = dng->stride;
++	if (dng->needs_repack) {
++		/* raw_frame was repacked to tight rows above; the driver
++		 * stride (dng->stride) no longer applies to it. */
++		stride = (width * dng->bit_depth + 7) / 8;
++	}
+ 	for (int row = 0; row < height; row++) {
+ 		TIFFWriteScanline(tif, (void *) raw_frame + (row * stride), row, 0);
+ 	}

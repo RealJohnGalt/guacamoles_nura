@@ -1,0 +1,56 @@
+From: guacamole bringup <bringup@localhost>
+Subject: libmegapixels: average AAA white balance over midrange pixels only
+
+libmegapixels_aaa_software_statistics() sums the channels of the
+midrange pixels (75 < y < 200) but divides by the total pixel
+count.  The resulting averages are diluted by the midrange
+fraction (often ~1% in a typical indoor frame, giving avg values
+around 0.5-1.0 instead of ~100).  The caller's "very dark frame"
+guard (avg_r/g/b all < 2.0) therefore fires permanently, AWB
+never runs, and the shading gains stay at 1.0 -- a severe green
+cast on the IMX586, whose raw channel means need roughly
+red x1.6 / blue x1.9 grey-world gains under indoor lighting
+(measured via the debug build: avg_r=0.59 avg_g=0.97 avg_b=0.50,
+ratios preserved by the dilution but magnitudes ~100x too small).
+
+Divide by the midrange pixel count instead, so avg_* are true
+channel means in the same 0-255 range the caller expects.
+
+---
+--- a/src/aaa.c
++++ b/src/aaa.c
+@@ -37,6 +37,7 @@
+ 	unsigned int bright = 0;
+ 	unsigned int too_bright = 0;
+ 	unsigned int too_dark = 0;
++	unsigned int midrange = 0;
+ 	unsigned int total = width * height;
+ 	unsigned long long sum_r = 0, sum_g = 0, sum_b = 0;
+ 	for (ssize_t p = 0; p < width * height; p++) {
+@@ -58,6 +59,7 @@
+ 
+ 		// Whitebalance on the midrange pixels only
+ 		if (y > 75 && y < 200) {
++			midrange++;
+ 			sum_r += r;
+ 			sum_g += g;
+ 			sum_b += b;
+@@ -83,10 +85,14 @@
+ 		stats->blacklevel = 1;
+ 	}
+ 
+-	// Whitebalance calculations
+-	float r = (float) sum_r / total;
+-	float g = (float) sum_g / total;
+-	float b = (float) sum_b / total;
++	// Whitebalance calculations: average over the midrange pixels
++	// only.  Dividing by the total pixel count dilutes the averages
++	// by the midrange fraction (often ~1%), which makes the caller's
++	// "very dark frame" guard (avg < 2.0) fire permanently and AWB
++	// never runs, leaving gains at 1.0 and a severe green cast.
++	float r = midrange ? (float) sum_r / midrange : 0.0f;
++	float g = midrange ? (float) sum_g / midrange : 0.0f;
++	float b = midrange ? (float) sum_b / midrange : 0.0f;
+ 
+ 	stats->avg_r = (r * stats->matrix1[0]) + (g * stats->matrix1[1]) + (b * stats->matrix1[2]);
+ 	stats->avg_g = (r * stats->matrix1[3]) + (g * stats->matrix1[4]) + (b * stats->matrix1[5]);

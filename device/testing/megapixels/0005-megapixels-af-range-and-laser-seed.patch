@@ -1,0 +1,195 @@
+From: guacamole bringup <bringup@localhost>
+Subject: megapixels: per-camera AF range/step and VL53L1 laser seed
+
+The contrast-AF sweep was hardcoded for the PinePhone lens:
+start at DAC 200, step +10 per AAA call up to 1023+.  On
+SM8150 that wastes most of the sweep beyond the lens range
+(e.g. the main LC898217XC spans codes 240..400, the UW AK7375
+611..450 in the opposite direction) and takes tens of seconds
+at preview rates, which reads as unresponsive AF.
+
+Sweep per camera (by config block name), in the correct
+direction for each lens actuator:
+  Rear      (IMX586/LC898217XC): 240 (inf) -> 400 (macro), +
+  UltraWide (IMX481/AK7375):     625 (inf) -> 450 (macro), -
+  Telephoto (S5K3M5/LC898217XC): 399 (far) -> 4 (near),    -
+with a step of range/16.  At AF start, seed the position from
+the VL53L1 laser ranger (IIO in_distance on iio:device*) via
+the per-lens dioptre tables measured for this device (see
+libcamera Af tuning), then sweep locally +-48 codes around
+the seed with a fine step.  Without a valid laser reading the
+sweep falls back to starting at infinity.
+
+---
+diff --git a/src/process_pipeline.c b/src/process_pipeline.c
+index 4bab328..0d241e1 100644
+--- a/src/process_pipeline.c
++++ b/src/process_pipeline.c
+@@ -389,9 +389,128 @@ static int focus;
+ static int focus_phase;
+ static const int focus_inf = 200;
+ 
++static int focus_start_pos = 200;
++static int focus_macro_pos = 1023;
++static int focus_step_signed = 10;
++
++static double
++laser_distance_m(void)
++{
++	for (int i = 0; i < 16; i++) {
++		char path[256];
++		snprintf(path, sizeof(path), "/sys/bus/iio/devices/iio:device%d/name", i);
++		FILE *f = fopen(path, "r");
++		if (!f)
++			continue;
++		char nm[64] = { 0 };
++		char *got = fgets(nm, sizeof(nm), f);
++		fclose(f);
++		if (!got || !strstr(nm, "vl53l1x"))
++			continue;
++		double raw = -1, scale = -1;
++		snprintf(path, sizeof(path), "/sys/bus/iio/devices/iio:device%d/in_distance_raw", i);
++		f = fopen(path, "r");
++		if (f) {
++			if (fscanf(f, "%lf", &raw) != 1)
++				raw = -1;
++			fclose(f);
++		}
++		snprintf(path, sizeof(path), "/sys/bus/iio/devices/iio:device%d/in_distance_scale", i);
++		f = fopen(path, "r");
++		if (f) {
++			if (fscanf(f, "%lf", &scale) != 1)
++				scale = -1;
++			fclose(f);
++		}
++		if (raw > 0 && scale > 0) {
++			double m = raw * scale;
++			if (m > 0.05 && m < 4.0)
++				return m;
++		}
++		return -1;
++	}
++	return -1;
++}
++
++static int
++tele_dac_for_dioptre(double dio)
++{
++	static const struct {
++		int code;
++		double dio;
++	} tele[] = {
++		{ 4, 0.8519 }, { 27, 0.8519 }, { 50, 0.6000 }, { 73, 0.5068 },
++		{ 96, 0.4583 }, { 119, 0.4286 }, { 142, 0.4085 }, { 165, 0.3939 },
++		{ 188, 0.3830 }, { 211, 0.3744 }, { 234, 0.3675 }, { 257, 0.3619 },
++		{ 280, 0.3571 }, { 303, 0.3531 }, { 326, 0.3497 }, { 349, 0.3467 },
++		{ 372, 0.3441 }, { 399, 0.3441 },
++	};
++	int n = sizeof(tele) / sizeof(tele[0]);
++	if (dio >= tele[0].dio)
++		return tele[0].code;
++	if (dio <= tele[n - 1].dio)
++		return tele[n - 1].code;
++	for (int i = 1; i < n; i++) {
++		if (dio >= tele[i].dio) {
++			double t = (dio - tele[i - 1].dio) / (tele[i].dio - tele[i - 1].dio);
++			return (int)(tele[i - 1].code + t * (tele[i].code - tele[i - 1].code) + 0.5);
++		}
++	}
++	return tele[n - 1].code;
++}
++
++static void
++focus_setup_range(void)
++{
++	const char *cam = state_proc.camera ? state_proc.camera->name : "";
++	int inf = focus_inf, macro = 1023, step = 10;
++	double dist = laser_distance_m();
++	double dio = dist > 0 ? 1.0 / dist : 0.0;
++
++	focus_start_pos = inf;
++	if (cam && strcmp(cam, "Rear") == 0) {
++		inf = 240; macro = 400; step = 10;
++		focus_start_pos = inf;
++		if (dist > 0) {
++			int seed = (int)(240 + 31.4 * dio + 0.5);
++			if (seed < inf) seed = inf;
++			if (seed > macro) seed = macro;
++			focus_start_pos = seed;
++			macro = seed + 48;
++			if (macro > 400) macro = 400;
++			step = 4;
++		}
++	} else if (cam && strcmp(cam, "UltraWide") == 0) {
++		inf = 625; macro = 450; step = -10;
++		focus_start_pos = inf;
++		if (dist > 0) {
++			int seed = (int)(625 - 26.8 * dio + 0.5);
++			if (seed > inf) seed = inf;
++			if (seed < macro) seed = macro;
++			focus_start_pos = seed;
++			macro = seed - 48;
++			if (macro < 450) macro = 450;
++			step = -4;
++		}
++	} else if (cam && strcmp(cam, "Telephoto") == 0) {
++		inf = 399; macro = 4; step = -12;
++		focus_start_pos = inf;
++		if (dist > 0) {
++			int seed = tele_dac_for_dioptre(dio);
++			focus_start_pos = seed;
++			macro = seed - 60;
++			if (macro < 4) macro = 4;
++			step = -5;
++		}
++	}
++	focus_macro_pos = macro;
++	focus_step_signed = step;
++}
++
+ static void
+ auto_focus_start(void)
+ {
++	focus_setup_range();
+ 	focus_phase = 0;
+ 	focus = 0;
+ }
+@@ -427,7 +546,7 @@ auto_focus_step(const struct focus_stats *stats)
+ 	}
+ 	if (focus_phase < PH_SWEEP) {
+ 		best_sharp = 0;
+-		focus = focus_inf;
++		focus = focus_start_pos;
+ 		focus_phase ++;
+ 		best_focus = 0;
+ 		if (debug>1) printf("...prepare\n");
+@@ -439,23 +558,24 @@ auto_focus_step(const struct focus_stats *stats)
+ 		if (debug) printf("Still improving, focus %d\n", focus);
+ 		best_focus = focus;
+ 		best_sharp = stats->sharp;
+-		focus += 10;
++		focus += focus_step_signed;
+ 		goto set;
+ 	}
+ 	if (stats->sharp < (best_sharp * 8) / 10) {
+ 		if (debug) printf("AF done?\n");
+-		focus = best_focus - 10;
++		focus = best_focus - focus_step_signed;
+ 		focus_phase = PH_DONE;
+ 		goto set;
+ 	}
+-	if (focus > 1023) {
++	if ((focus_step_signed > 0 && focus > focus_macro_pos) ||
++	    (focus_step_signed < 0 && focus < focus_macro_pos)) {
+ 		if (debug) printf("Finished range\n");
+-		focus = best_focus - 10;
++		focus = best_focus - focus_step_signed;
+ 		focus_phase = PH_DONE;
+ 		goto set;
+ 	}
+ 	if (debug) printf("Not improving\n");
+-	focus += 10;
++	focus += focus_step_signed;
+  set:
+ 	state_proc.focus.value_req = focus;
+ 	update_control(&state_proc.focus);

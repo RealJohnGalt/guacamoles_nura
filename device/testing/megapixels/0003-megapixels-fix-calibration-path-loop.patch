@@ -1,0 +1,35 @@
+From: guacamole bringup <bringup@localhost>
+Subject: megapixels: fix calibration search path loop
+
+find_calibration_by_model() iterates the search-path formats with
+`for (const char *fmt = paths[0]; fmt; fmt++)`, which advances the
+format *string pointer* one byte at a time instead of stepping
+through the array.  It therefore formats an ever-shifting suffix
+of the first format string ("onfig/%s,%s.dcp", "nfig/...", ...)
+and eventually a suffix that happens to name an existing file or
+directory relative to the CWD (observed: ".config"), reports it
+as a found calibration file, and the caller parses that as a
+DCP -- yielding all-zero color/forward matrices.  With a zero
+forward matrix, gles2_debayer_set_shading() takes the identity
+branch and discards the AWB gains entirely (see also the
+set_shading program-binding fix), leaving the preview severely
+green-tinted and the AAA feedback loop clamped at max gains.
+
+Iterate the array by index, as intended.  With no calibration
+file present the caller now correctly falls back to the
+sRGB matrices and shading gains take effect.
+
+---
+--- a/src/dcp.c
++++ b/src/dcp.c
+@@ -89,8 +89,8 @@
+                                        SYSCONFDIR "/megapixels/config/%s,%s.dcp",
+                                        DATADIR "/megapixels/config/%s,%s.dcp",
+                                        NULL };
+-        for (const char *fmt = paths[0]; fmt; fmt++) {
+-                snprintf(conffile, maxlen, fmt, model, sensor);
++        for (int i = 0; paths[i]; i++) {
++                snprintf(conffile, maxlen, paths[i], model, sensor);
+                 if (access(conffile, F_OK) != -1) {
+                         printf("Found calibration file at %s\n", conffile);
+                         return true;

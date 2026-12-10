@@ -1,0 +1,45 @@
+From: guacamole bringup <bringup@localhost>
+Subject: megapixels: bind debayer program before setting shading
+
+gles2_debayer_set_shading() writes the color_matrix/blacklevel
+uniforms without binding the debayer program first.  The binding
+from gles2_debayer_use() at configure time does not survive other
+GL work in between (e.g. the GtkGLArea blit binding its own
+program on the shared context), so every shading update after
+the first is silently discarded.  AWB gains then never reach
+the shader: the readback statistics never respond to gain
+changes, the AAA feedback loop diverges to the clamp
+(red=blue=4.000), the preview stays green, and the clamped
+gains are written into the DNG AsShotNeutral, tinting stills
+green through dcraw as well.
+
+Bind the program in set_shading(), and defensively in
+gles2_debayer_process() before its uniform write too.
+
+---
+--- a/src/gles2_debayer.c	2026-02-17 10:10:59.000000000 -0500
++++ b/src/gles2_debayer.c	2026-12-10 10:21:59.053811620 -0500
+@@ -166,6 +166,15 @@
+                           float blue,
+                           float blacklevel)
+ {
++        /* The program must be bound in the current context for the
++         * uniforms below to take effect.  Nothing guarantees that
++         * here: another pipeline (e.g. the GtkGLArea blit on the
++         * main thread, sharing the context) may have bound its own
++         * program since configure time, silently discarding every
++         * shading update -- AWB gains then never reach the shader,
++         * AAA feedback diverges to the clamp, and the preview
++         * stays green. */
++        glUseProgram(self->program);
+         if (self->forward_matrix[0]) {
+                 float wb[9] = {
+                         // clang-format off
+@@ -264,6 +273,7 @@
+ void
+ gles2_debayer_process(GLES2Debayer *self, GLuint dst_id, GLuint source_id)
+ {
++        glUseProgram(self->program);
+         glBindFramebuffer(GL_FRAMEBUFFER, self->frame_buffer);
+         glBindTexture(GL_TEXTURE_2D, dst_id);
+         glFramebufferTexture2D(

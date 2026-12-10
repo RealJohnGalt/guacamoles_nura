@@ -1,15 +1,19 @@
 --- a/aperture/src/viewfinder.rs	2026-12-08 15:48:48.044199772 -0500
 +++ b/aperture/src/viewfinder.rs	2026-12-08 16:04:05.195585857 -0500
-@@ -1347,6 +1347,36 @@
+@@ -1347,6 +1347,42 @@
              capsfilter.set_property("caps", &caps);
          }
  
 +        /*
-+         * Still images at the sensor's full resolution.  The preview
-+         * caps above are capped at 1080p for performance; without an
-+         * explicit image-capture-caps camerabin would save stills at
-+         * the preview size instead of e.g. 4000x3000 on the main
-+         * camera.
++         * Still images, capped at preview resolution.  Full-resolution
++         * stills (e.g. 4000x3000 on the main camera) hang forever on
++         * guacamole: at capture, camerabin asks GstPipeWireSrc to
++         * reconfigure to the capture caps, the PipeWire/libcamera SPA
++         * reconfigures back to the 1920x1080 preview format, and
++         * negotiation fails with "not-negotiated" while the UI waits
++         * for a capture that never completes.  Capping capture caps
++         * at the preview size (as without this patch) saves reliably.
++         * Full-resolution stills are Megapixels' job on this device.
 +         */
 +        if let Some(caps) = camera.caps() {
 +            let mut best: Option<(i32, gst::Structure)> = None;
@@ -21,7 +25,9 @@
 +                    continue;
 +                };
 +                let area = width.saturating_mul(height);
-+                if best.as_ref().is_none_or(|(a, _)| area > *a) {
++                if area <= 1920 * 1080
++                    && best.as_ref().is_none_or(|(a, _)| area > *a)
++                {
 +                    best = Some((area, structure.to_owned()));
 +                }
 +            }

@@ -1,0 +1,27 @@
+From: guacamole bringup <bringup@localhost>
+Subject: megapixels: compute sec_per_line from the mode rate
+
+sec_per_line() hardcoded 30 fps, so the flicker-safe exposure
+limit (0.01s / sec_per_line) was half what it should be for
+60 fps modes (e.g. S5K3M5 2104x1184@60 preview on SM8150):
+355 lines instead of ~710.  AE then caps exposure far below
+the flicker-safe maximum, compensates with (nearly exhausted)
+gain, and the preview strobes with 100 Hz lighting.
+
+Use state_proc.mode->rate (the mode's configured frame rate)
+instead of the hardcoded 30.
+
+---
+diff --git a/src/process_pipeline.c b/src/process_pipeline.c
+index 0d241e1..1a13112 100644
+--- a/src/process_pipeline.c
++++ b/src/process_pipeline.c
+@@ -618,7 +618,7 @@ static int exposure_limit;
+ static double sec_per_line()
+ {
+   	/* FIXME: may be approximate -- width/height should include blank areas */
+-	double PCK = state_proc.mode->width * state_proc.mode->height * 30;
++	double PCK = state_proc.mode->width * state_proc.mode->height * state_proc.mode->rate;
+ 	return state_proc.mode->width / PCK;
+ }
+ 

@@ -1,0 +1,34 @@
+From: guacamole bringup <bringup@localhost>
+Subject: libmegapixels: align row padding to 16 bytes for qcom-camss RDI
+
+The SM8150 CAMSS VFE RDI output pads each row to a 16-byte stride
+alignment (vfe_bpl_align_rdi() returns 16 for CAMSS_8150; e.g. a
+4000px RGGB10P row is 5000 bytes tight but delivered with a 5008
+byte stride).  libmegapixels_mode_width_to_padding() only aligned
+to 8 bytes, so every consumer that derives the source stride from
+width_to_bytes()+width_to_padding() -- the capture-buffer assert
+in the Megapixels app, the GLES debayer preview, and the still
+repack -- computed a 5000 byte stride and either aborted or would
+have skewed every row after the first.
+
+Align to 16 bytes instead.  This matches the qcom-camss RDI
+stride on SM8150 (and SDM845) for all packed Bayer formats; 8-bit
+formats are unaffected (early return above).
+
+---
+--- a/src/mode.c
++++ b/src/mode.c
+@@ -330,11 +330,11 @@
+ 		return 0;
+ 	}
+ 	uint64_t bytes_per_width = libmegapixels_mode_width_to_bytes(index, width);
+-	uint64_t remainder = bytes_per_width % 8;
++	uint64_t remainder = bytes_per_width % 16;
+ 	if (remainder == 0)
+ 		return remainder;
+ 
+-	return 8 - remainder;
++	return 16 - remainder;
+ }
+ 
+ uint32_t

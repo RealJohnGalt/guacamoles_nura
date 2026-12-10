@@ -1,0 +1,111 @@
+From: guacamole bringup <bringup@localhost>
+Subject: libmegapixels: match lens actuator by sensor I2C bus first
+
+The linked lens search resolves every camera to the first
+MEDIA_ENT_F_LENS entity in the topology: qcom-camss lens
+subdevs have no pad links, but their devnode interface links
+satisfy the sink==lens check and the search breaks after the
+first lens.  On SM8150 that gave all four cameras the AK7375
+(confirmed by debug print: every lens_path was the same
+subdev), so main/telephoto AF wrote to the wrong actuator and
+the earlier same-bus fallback never ran (lens_path already
+set).  The bus match must also go through the lens entity's
+interface link: interface ids are not entity ids in the v2
+topology.
+
+Prefer a lens entity on the same I2C bus as the sensor (entity
+names look like "<driver> <bus>-<addr>"); keep the linked
+search as a fallback only when the sensor has no bus suffix
+(older bridges), so a sensor without an actuator on its bus
+(e.g. the front camera) correctly gets no lens instead of an
+unrelated rear actuator.
+
+---
+--- a/src/parse.c
++++ b/src/parse.c
+@@ -2,6 +2,7 @@
+ #include <libconfig.h>
+ #include <malloc.h>
+ #include <string.h>
++#include <stdlib.h>
+ #include <dirent.h>
+ #include <fcntl.h>
+ #include <unistd.h>
+@@ -139,24 +140,67 @@
+ 			}
+ 
+ 
+-			// Find the lens actuator
+-			for (int i = 0; i < topology.num_entities; i++) {
+-				if (entities[i].function == MEDIA_ENT_F_LENS) {
+-					for (int j = 0; j < topology.num_links; j++) {
+-						if (links[j].sink_id != entities[i].id) {
++			// Find the lens actuator.  Prefer a lens entity on the same
++			// I2C bus as the sensor ("<driver> <bus>-<addr>"): on
++			// qcom-camss (SM8150) the actuators (LC898217XC, AK7375)
++			// have no pad links, and the linked search below would
++			// otherwise resolve every camera to the first lens entity
++			// in the topology (devnode interface links satisfy its
++			// sink==lens check, and it breaks after the first lens).
++			int sensor_bus = -1;
++			{
++				for (int i = 0; i < topology.num_entities; i++) {
++					if (strncmp(entities[i].name, sensor_name, len) == 0) {
++						const char *sp = strrchr(entities[i].name, ' ');
++						if (sp)
++							sensor_bus = atoi(sp + 1);
++						break;
++					}
++				}
++				if (sensor_bus >= 0) {
++					for (int i = 0; i < topology.num_entities && !camera->lens_path; i++) {
++						if (entities[i].function != MEDIA_ENT_F_LENS)
+ 							continue;
++						const char *sp = strrchr(entities[i].name, ' ');
++						if (!sp || atoi(sp + 1) != sensor_bus)
++							continue;
++						for (int j = 0; j < topology.num_links && !camera->lens_path; j++) {
++							if (!(links[j].flags & MEDIA_LNK_FL_INTERFACE_LINK))
++								continue;
++							if (links[j].sink_id != entities[i].id)
++								continue;
++							for (int k = 0; k < topology.num_interfaces; k++) {
++								if (interfaces[k].id != links[j].source_id)
++									continue;
++								camera->lens_path = find_path_for_devnode(interfaces[k].devnode);
++								break;
++							}
+ 						}
+-						for (int k = 0; k < topology.num_interfaces; k++) {
+-							if (interfaces[k].id != links[j].source_id) {
++					}
++				}
++			}
++			if (!camera->lens_path && sensor_bus < 0) {
++				// Find the lens actuator
++				for (int i = 0; i < topology.num_entities; i++) {
++					if (entities[i].function == MEDIA_ENT_F_LENS) {
++						for (int j = 0; j < topology.num_links; j++) {
++							if (links[j].sink_id != entities[i].id) {
+ 								continue;
+ 							}
++							for (int k = 0; k < topology.num_interfaces; k++) {
++								if (interfaces[k].id != links[j].source_id) {
++									continue;
++								}
+ 
+-							camera->lens_path = find_path_for_devnode(interfaces[k].devnode);
+-							break;
++								camera->lens_path = find_path_for_devnode(interfaces[k].devnode);
++								break;
++							}
+ 						}
++						break;
+ 					}
+-					break;
+ 				}
++
++
+ 			}
+ 
+ 
