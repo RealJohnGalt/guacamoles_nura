@@ -2,7 +2,7 @@
 # Maintainer: Oliver Smith <ollieparanoid@postmarketos.org>
 pkgname=megapixels
 pkgver=2.1.0
-pkgrel=8
+pkgrel=9
 pkgdesc="GTK+4 camera app for mobile devices"
 url="https://gitlab.com/megapixels-org/Megapixels"
 # s390x: doubt anyone would use a mainframe to take photosj
@@ -30,6 +30,7 @@ source="https://gitlab.com/megapixels-org/Megapixels/-/archive/$pkgver/Megapixel
 	0004-megapixels-smooth-ae-awb-updates.patch
 	0005-megapixels-af-range-and-laser-seed.patch
 	0006-megapixels-sec-per-line-from-mode-rate.patch
+	0007-megapixels-sec-per-line-from-pixel-rate-hblank.patch
 	"
 options="!check" # There's no testsuite
 builddir="$srcdir/Megapixels-$pkgver"
@@ -50,4 +51,5 @@ sha512sums="
 9729677c62bb5a298d79717be2b645bb6fe74d5a8e716309699b9801438e9c3c8af04fc6a1e50d0917f30ff46f344a6c4e5509becc8f64d90ccf5eea0dc242c8  0004-megapixels-smooth-ae-awb-updates.patch
 3971003c332f030df59bef8c3d69c5ec23ed1749ff7f84b2789be525a977e9138eee018f0c4b999bba4c320962b410a5070f28c9c3f219d8c87d5b9e6b5316aa  0005-megapixels-af-range-and-laser-seed.patch
 00ecde0a210c2d9bb0caff0c8b237d79874246eb4b9d65e57667f3c55c8914c7e49a8168dc8a5e39388145f5330fc727849cc29f950158dbb073a4c336e463e6  0006-megapixels-sec-per-line-from-mode-rate.patch
+141d0597236df1a560c7ca47bacf2f30d4d8022d3f44d46aca1c7623f85b838c3eb8613779a1ba81b96c0a1f82c4374288f5b48fdccda90470309ad45f70ee0d  0007-megapixels-sec-per-line-from-pixel-rate-hblank.patch
 "

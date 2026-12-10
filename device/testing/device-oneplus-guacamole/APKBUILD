@@ -4,7 +4,7 @@ maintainer="Casey Connolly <kcxt@postmarketos.org>"
 pkgname=device-oneplus-guacamole
 pkgdesc="OnePlus 7 Pro"
 pkgver=4
-pkgrel=118
+pkgrel=119
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -25,7 +25,7 @@ depends="
 	iio-sensor-proxy-udev
 	postmarketos-base
 	msm-modem
-	megapixels=2.1.0-r8
+	megapixels=2.1.0-r9
 	libmegapixels=0.2.3-r10
 	libdng=0.2.2-r1
 	q6voiced

@@ -1,0 +1,58 @@
+From: guacamole bringup <bringup@localhost>
+Subject: megapixels: compute sec_per_line from pixel_rate + hblank
+
+sec_per_line() approximated the pixel clock as
+width*height*rate, ignoring blanking.  For the S5K3M5
+2104x1184@30 binned mode (HTS 4928, VTS 3260) that overstates
+the line time 2.76x, so the 10 ms flicker-safe exposure cap
+was 355 lines instead of ~978 (log: "Exposure limit: 355").
+AE then starved exposure at ~3.6 ms and pegged gain --
+dark, strobing preview.  The same skew (smaller) hit the
+other sensors.
+
+Read V4L2_CID_PIXEL_RATE and V4L2_CID_HBLANK from the sensor
+control fd and use (width + hblank) / pixel_rate, cached per
+mode; fall back to the approximation when unavailable.
+---
+--- a/src/process_pipeline.c
++++ b/src/process_pipeline.c
+@@ -617,9 +617,36 @@
+ 
+ static double sec_per_line()
+ {
+-  	/* FIXME: may be approximate -- width/height should include blank areas */
+-	double PCK = state_proc.mode->width * state_proc.mode->height * state_proc.mode->rate;
+-	return state_proc.mode->width / PCK;
++	/* Line time from the sensor's real pixel clock and horizontal
++	 * blanking ((width + hblank) / pixel_rate) when available.
++	 * The width*height*rate approximation ignores blanking, which
++	 * skews binned/cropped modes badly (S5K3M5 2104x1184@30 has
++	 * VTS 3260: the 10 ms flicker-safe exposure cap came out as
++	 * 355 lines instead of ~978, starving AE into the gain). */
++	static const void *cached_mode = NULL;
++	static double cached_spl = 0.0;
++
++	if ((const void *)state_proc.mode != cached_mode) {
++		cached_mode = state_proc.mode;
++		cached_spl = 0.0;
++	}
++	if (cached_spl <= 0.0) {
++		int fd = state_proc.exposure.control.fd;
++		if (fd > 0) {
++			MPControl pr = { .fd = fd, .id = V4L2_CID_PIXEL_RATE };
++			MPControl hb = { .fd = fd, .id = V4L2_CID_HBLANK };
++			int32_t pixel_rate = mp_camera_control_get_int32(&pr);
++			int32_t hblank = mp_camera_control_get_int32(&hb);
++			if (pixel_rate > 0 && hblank >= 0)
++				cached_spl = (double)(state_proc.mode->width + hblank) / (double)pixel_rate;
++		}
++		if (cached_spl <= 0.0) {
++			double PCK = (double)state_proc.mode->width *
++			             state_proc.mode->height * state_proc.mode->rate;
++			return state_proc.mode->width / PCK;
++		}
++	}
++	return cached_spl;
+ }
+ 
+ static void
